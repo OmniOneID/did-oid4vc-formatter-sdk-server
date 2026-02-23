@@ -1,0 +1,573 @@
+---
+puppeteer:
+    pdf:
+        format: A4
+        displayHeaderFooter: true
+        landscape: false
+        scale: 0.8
+        margin:
+            top: 1.2cm
+            right: 1cm
+            bottom: 1cm
+            left: 1cm
+    image:
+        quality: 100
+        fullPage: false
+---
+
+OID4VC Formatter SDK Server API
+==
+
+- 주제: OID4VC Formatter SDK Server API
+- 작성: 오픈소스개발팀
+- 일자: 2026-02-13
+- 버전: v1.0.0
+
+| 버전     | 일자         | 변경 내용                 |
+|--------|------------| ------------------------ |
+| v1.0.0 | 2026-02-13 | 초안 작성                |
+
+<div style="page-break-after: always;"></div>
+
+# 목차
+
+- [1. VcGenerator API](#1-vcgenerator-api)
+  - [1.1. VcGenerator 인터페이스](#11-vcgenerator-인터페이스)
+  - [1.2. OpenDidVcGenerator](#12-opendidvcgenerator)
+  - [1.3. SdJwtGenerator](#13-sdjwtgenerator)
+  - [1.4. SdJwtGeneratorWithCert](#14-sdjwtgeneratorwithcert)
+- [2. VPTokenVerifier API](#2-vptokenverifier-api)
+  - [2.1. VPTokenVerifier 인터페이스](#21-vptokenverifier-인터페이스)
+  - [2.2. verifyVerifiablePresentation](#22-verifyverifiablepresentation)
+  - [2.3. supports](#23-supports)
+  - [2.4. getFormat](#24-getformat)
+  - [2.5. extractIssuerIdentifier](#25-extractissueridentifier)
+  - [2.6. extractHolderIdentifier](#26-extractholderidentifier)
+  - [2.7. validatePresentationBinding](#27-validatepresentationbinding)
+  - [2.8. validateSignature](#28-validatesignature)
+  - [2.9. validateSignatureWithX5c](#29-validatesignaturewithx5c)
+  - [2.10. extractBoundClientId](#210-extractboundclientid)
+  - [2.11. extractBoundNonce](#211-extractboundnonce)
+- [3. VPTokenVerifier 구현체](#3-vptokenverifier-구현체)
+  - [3.1. SDJWTVPVerifier](#31-sdjwtvpverifier)
+  - [3.2. OpenDIDVPVerifier](#32-opendidvpverifier)
+- [4. 데이터 모델](#4-데이터-모델)
+  - [4.1. VerificationConfig](#41-verificationconfig)
+  - [4.2. IdentifierResult](#42-identifierresult)
+- [5. 유틸리티 API](#5-유틸리티-api)
+  - [5.1. KeyUtil](#51-keyutil)
+- [6. 에러 처리](#6-에러-처리)
+  - [6.1. FormatterException](#61-formatterexception)
+  - [6.2. FormatterErrorCode](#62-formattererrorcode)
+
+<div style="page-break-after: always;"></div>
+
+# 1. VcGenerator API
+
+## 1.1. VcGenerator 인터페이스
+
+### 설명
+
+`VcGenerator`는 Verifiable Credential 생성을 위한 공통 인터페이스이다. 각 구현체는 특정 자격증명 포맷(SD-JWT, OpenDID VC 등)을 처리한다.
+
+### 선언
+
+```java
+public interface VcGenerator {
+    String generate(Map<String, Object> claims, Map<String, Object> keyInfo) throws FormatterException;
+}
+```
+
+### 메서드
+
+#### generate
+
+주어진 클레임과 키 정보로 Verifiable Credential 문자열을 생성한다.
+
+| 파라미터 | 타입                    | 설명                              | **M/O** |
+| -------- | ----------------------- | --------------------------------- | ------- |
+| claims   | Map\<String, Object\>  | 자격증명에 포함할 클레임          | M       |
+| keyInfo  | Map\<String, Object\>  | 키 및 서명 정보                   | M       |
+
+**반환값:** `String` - 생성된 자격증명 문자열
+
+**예외:** `FormatterException` - 자격증명 생성 실패 시
+
+<div style="page-break-after: always;"></div>
+
+## 1.2. OpenDidVcGenerator
+
+### 설명
+
+OpenDID 포맷의 Verifiable Credential을 생성한다. 클레임 맵에서 사전 포맷된 VC 문자열을 추출한다.
+
+### 선언
+
+```java
+public class OpenDidVcGenerator implements VcGenerator
+```
+
+### generate
+
+클레임 맵에서 `"vc"` 키의 값을 추출하여 자격증명 문자열로 반환한다.
+
+**Claims 파라미터:**
+
+| 키  | 타입   | 설명                               | **M/O** |
+| --- | ------ | ---------------------------------- | ------- |
+| vc  | String | 사전 포맷된 OpenDID VC 문자열      | M       |
+
+**KeyInfo 파라미터:** 이 구현체에서는 사용하지 않음.
+
+**반환값:** `String` - OpenDID VC 문자열
+
+<div style="page-break-after: always;"></div>
+
+## 1.3. SdJwtGenerator
+
+### 설명
+
+SD-JWT VC SDK를 사용하여 SD-JWT 포맷의 Verifiable Credential을 생성한다. 공개키 확인(`cnf` 클레임)을 통한 발급자 키 바인딩을 지원한다.
+
+### 선언
+
+```java
+public class SdJwtGenerator implements VcGenerator
+```
+
+### generate
+
+발급자 서명과 보유자 공개키 바인딩을 포함한 SD-JWT 자격증명을 생성한다.
+
+**KeyInfo 파라미터:**
+
+| 키                  | 타입          | 설명                                                   | **M/O** |
+| ------------------- | ------------- | ------------------------------------------------------ | ------- |
+| privateKey          | String        | 발급자의 Base64 인코딩된 PKCS8 개인키                  | M       |
+| publicKey           | String        | 보유자의 Base64 인코딩된 압축 공개키                   | M       |
+| issuerKid           | String        | 발급자 키 ID (기본값: `did:omn:issuer?versionId=1#assert`) | O       |
+| issuerkeyAlgorithm  | String        | 키 알고리즘 (기본값: `Secp256r1`)                      | O       |
+| credentialSchemaUrl | String        | 자격증명 스키마 URL (기본값: `https://credentials.gov.kr/identity_credential`) | O       |
+| compactSigner       | CompactSigner | 커스텀 서명 구현체                                     | M       |
+
+**반환값:** `String` - SD-JWT 자격증명 문자열
+
+**예외:** `FormatterException` - 에러코드 `SSFMT01000`으로 생성 실패 시 발생
+
+<div style="page-break-after: always;"></div>
+
+## 1.4. SdJwtGeneratorWithCert
+
+### 설명
+
+X.509 인증서 체인을 지원하는 SD-JWT 포맷의 Verifiable Credential을 생성한다. 발급자 식별을 위해 `x5c` 헤더를 사용하고, X.509 인증서 또는 JWK를 통한 보유자 바인딩을 지원한다.
+
+### 선언
+
+```java
+public class SdJwtGeneratorWithCert implements VcGenerator
+```
+
+### generate
+
+`x5c` 헤더에 X.509 인증서 체인을 포함한 SD-JWT 자격증명을 생성한다.
+
+**KeyInfo 파라미터:**
+
+| 키                  | 타입                   | 설명                                                   | **M/O** |
+| ------------------- | ---------------------- | ------------------------------------------------------ | ------- |
+| privateKey          | String                 | 발급자의 Base64 인코딩된 PKCS8 개인키                  | M       |
+| publicKey           | String                 | 보유자의 Base64 인코딩된 압축 공개키                   | M       |
+| issuerkeyAlgorithm  | String                 | 키 알고리즘 (기본값: `Secp256r1`)                      | O       |
+| credentialSchemaUrl | String                 | 자격증명 스키마 URL                                    | O       |
+| compactSigner       | CompactSigner          | 커스텀 서명 구현체                                     | M       |
+| proof_jwk           | Map\<String, Object\>  | 보유자 증명의 JWK (선택, 보유자 바인딩에 사용)         | O       |
+
+**동작 방식:**
+- `proof_jwk`가 제공되면 `cnf` 클레임의 보유자 바인딩에 사용된다.
+- `proof_jwk`가 제공되지 않으면 보유자의 X.509 인증서(`holder.crt`)를 로드하여 바인딩에 사용한다.
+- 발급자 X.509 체인은 `issuer.crt`와 `intermediate.crt`에서 로드한다.
+
+**반환값:** `String` - x5c 헤더가 포함된 SD-JWT 자격증명 문자열
+
+**예외:** `FormatterException` - 에러코드 `SSFMT01000`으로 생성 실패 시 발생
+
+<div style="page-break-after: always;"></div>
+
+# 2. VPTokenVerifier API
+
+## 2.1. VPTokenVerifier 인터페이스
+
+### 설명
+
+`VPTokenVerifier`는 OID4VP 흐름에서 VP Token을 검증하기 위한 공통 인터페이스이다. 구현체는 특정 자격증명 포맷(SD-JWT, OpenDID VP, mDoc 등)을 처리한다.
+
+### 선언
+
+```java
+public interface VPTokenVerifier {
+    boolean verifyVerifiablePresentation(String credential, VerificationConfig config) throws FormatterException;
+    boolean supports(String credential);
+    String getFormat();
+    IdentifierResult extractIssuerIdentifier(String credential) throws FormatterException;
+    IdentifierResult extractHolderIdentifier(String credential) throws FormatterException;
+    boolean validatePresentationBinding(String credential, String expectedClientId, String expectedNonce);
+    boolean validateSignature(String credential, String issuerPublicKey, String holderPublicKey) throws FormatterException;
+    boolean validateSignatureWithX5c(String credential, List<X509Certificate> trustedRoots) throws FormatterException;
+    String extractBoundClientId(String credential);
+    String extractBoundNonce(String credential);
+}
+```
+
+<div style="page-break-after: always;"></div>
+
+## 2.2. verifyVerifiablePresentation
+
+### 설명
+
+서명 검증과 프레젠테이션 바인딩 확인을 포함한 완전한 OID4VP VP Token 검증을 수행한다.
+
+### 선언
+
+```java
+boolean verifyVerifiablePresentation(String credential, VerificationConfig verificationConfig) throws FormatterException;
+```
+
+### 파라미터
+
+| 파라미터           | 타입               | 설명                                    | **M/O** |
+| ------------------ | ------------------ | --------------------------------------- | ------- |
+| credential         | String             | 검증할 VP Token(자격증명) 문자열        | M       |
+| verificationConfig | VerificationConfig | 키와 기대값이 포함된 검증 설정          | M       |
+
+### 반환값
+
+| 타입    | 설명                                   |
+| ------- | -------------------------------------- |
+| boolean | 자격증명이 유효하면 `true`             |
+
+### 예외
+
+| 예외               | 에러코드   | 설명                                |
+| ------------------ | ---------- | ----------------------------------- |
+| FormatterException | SSFMT02004 | VP 검증 실패                        |
+
+## 2.3. supports
+
+### 설명
+
+이 검증기 구현체가 주어진 자격증명 포맷을 처리할 수 있는지 확인한다.
+
+```java
+boolean supports(String credential);
+```
+
+## 2.4. getFormat
+
+### 설명
+
+이 검증기 구현체의 포맷 타입 문자열을 반환한다.
+
+```java
+String getFormat();
+```
+
+<div style="page-break-after: always;"></div>
+
+## 2.5. extractIssuerIdentifier
+
+### 설명
+
+자격증명에서 발급자 식별자를 추출한다. 추출 우선순위:
+1. JWT 헤더의 `kid` (Key ID)
+2. `x5c` (X.509 인증서 체인) - 첫 번째 인증서의 SHA-256 thumbprint 반환
+
+```java
+IdentifierResult extractIssuerIdentifier(String credential) throws FormatterException;
+```
+
+| 파라미터   | 타입   | 설명              | **M/O** |
+| ---------- | ------ | ----------------- | ------- |
+| credential | String | 자격증명 문자열   | M       |
+
+**반환값:** `IdentifierResult` - 타입(SD_JWT_KID, SD_JWT_X5C, LD_VC_DID)과 값을 포함, 없으면 `null`
+
+## 2.6. extractHolderIdentifier
+
+### 설명
+
+자격증명에서 보유자 식별자를 추출한다. SD-JWT의 경우 `cnf.kid` 후 `cnf.x5c`를 확인한다. RFC 9901에 따라 `cnf` 클레임은 선택적이다.
+
+```java
+IdentifierResult extractHolderIdentifier(String credential) throws FormatterException;
+```
+
+## 2.7. validatePresentationBinding
+
+### 설명
+
+자격증명의 프레젠테이션 바인딩이 기대값과 일치하는지 검증한다.
+
+```java
+boolean validatePresentationBinding(String credential, String expectedClientId, String expectedNonce);
+```
+
+| 파라미터         | 타입   | 설명                              | **M/O** |
+| ---------------- | ------ | --------------------------------- | ------- |
+| credential       | String | 자격증명 문자열                   | M       |
+| expectedClientId | String | 기대 클라이언트 ID (aud/domain)   | M       |
+| expectedNonce    | String | 기대 nonce (nonce/challenge)      | M       |
+
+<div style="page-break-after: always;"></div>
+
+## 2.8. validateSignature
+
+### 설명
+
+제공된 공개키를 사용하여 자격증명의 암호화 서명을 검증한다.
+
+```java
+boolean validateSignature(String credential, String issuerPublicKey, String holderPublicKey) throws FormatterException;
+```
+
+| 파라미터        | 타입   | 설명                                           | **M/O** |
+| --------------- | ------ | ---------------------------------------------- | ------- |
+| credential      | String | 자격증명 문자열                                | M       |
+| issuerPublicKey | String | 발급자의 Base64 인코딩된 압축 공개키           | M       |
+| holderPublicKey | String | 보유자의 Base64 인코딩된 압축 공개키           | O       |
+
+## 2.9. validateSignatureWithX5c
+
+### 설명
+
+X.509 인증서 체인 검증을 통해 서명을 검증한다. 모든 포맷이 이 메서드를 지원하지는 않는다.
+
+```java
+boolean validateSignatureWithX5c(String credential, List<X509Certificate> trustedRoots) throws FormatterException;
+```
+
+| 파라미터     | 타입                      | 설명                                    | **M/O** |
+| ------------ | ------------------------- | --------------------------------------- | ------- |
+| credential   | String                    | 자격증명 문자열                         | M       |
+| trustedRoots | List\<X509Certificate\>   | 체인 검증을 위한 신뢰 루트 인증서       | M       |
+
+**예외:** `FormatterException` - 에러코드 `SSFMT02005`로 해당 포맷에서 X.509 검증 미지원 시
+
+## 2.10. extractBoundClientId
+
+### 설명
+
+자격증명에서 바인딩된 클라이언트 ID를 추출한다 (KB-JWT의 `aud`, VP proof의 `domain` 등).
+
+```java
+String extractBoundClientId(String credential);
+```
+
+## 2.11. extractBoundNonce
+
+### 설명
+
+자격증명에서 바인딩된 nonce를 추출한다 (KB-JWT의 `nonce`, VP proof의 `challenge` 등).
+
+```java
+String extractBoundNonce(String credential);
+```
+
+<div style="page-break-after: always;"></div>
+
+# 3. VPTokenVerifier 구현체
+
+## 3.1. SDJWTVPVerifier
+
+### 설명
+
+RFC 9901에 따라 선택적 Key Binding을 지원하는 SD-JWT 포맷 자격증명을 검증한다. Spring `@Component`로 등록된다.
+
+**지원 포맷:** `dc+sd-jwt`, `vc+sd-jwt`, `sd-jwt`
+
+**포맷 감지:** `~` 구분자와 SD-JWT 타입 지시자를 확인한다.
+
+**주요 기능:**
+- 발급자 JWT 서명 검증
+- 선택적 Key Binding JWT 검증
+- JWT 헤더(`kid`, `x5c`) 및 페이로드(`cnf`)에서 식별자 추출
+- X.509 인증서 체인 검증 지원
+
+## 3.2. OpenDIDVPVerifier
+
+### 설명
+
+OpenDID JSON-LD 기반 Verifiable Presentation을 검증한다. Spring `@Component`로 등록된다.
+
+**포맷 감지:** W3C 스타일 VP를 나타내는 `@context`와 `type` 필드를 확인한다.
+
+**주요 기능:**
+- VP proof 서명 검증
+- VC proof 서명 검증
+- DID 기반 식별자 추출
+- 프레젠테이션 바인딩을 위한 domain, challenge 검증
+
+**제한사항:**
+- `validateSignatureWithX5c()`는 지원되지 않음 (에러코드 `SSFMT02005`의 `FormatterException` 발생)
+
+<div style="page-break-after: always;"></div>
+
+# 4. 데이터 모델
+
+## 4.1. VerificationConfig
+
+### 설명
+
+VP Token 검증을 위한 설정 객체. Builder 패턴으로 생성한다.
+
+### 선언
+
+```java
+@Getter
+@Builder
+public class VerificationConfig {
+    private final String issuerPublicKey;
+    private final String holderPublicKey;
+    private final String clientId;
+    private final String nonce;
+}
+```
+
+### 속성
+
+| 이름            | 타입   | 설명                                                           | **M/O** |
+| --------------- | ------ | -------------------------------------------------------------- | ------- |
+| issuerPublicKey | String | Base64 인코딩된 발급자 압축 공개키                             | M       |
+| holderPublicKey | String | Base64 인코딩된 보유자 압축 공개키 (null이면 cnf.jwk에서 자동 추출) | O       |
+| clientId        | String | OID4VP 사양에 따른 검증자의 client_id (KB-JWT의 `aud`로 사용)  | M       |
+| nonce           | String | 기대 nonce 값                                                  | M       |
+
+### 사용 예시
+
+```java
+VerificationConfig config = VerificationConfig.builder()
+    .issuerPublicKey("Base64인코딩된압축키...")
+    .holderPublicKey("Base64인코딩된압축키...")
+    .clientId("https://verifier.example.com")
+    .nonce("random-nonce-value")
+    .build();
+```
+
+<div style="page-break-after: always;"></div>
+
+## 4.2. IdentifierResult
+
+### 설명
+
+식별자 추출 결과를 타입 정보와 함께 보유하는 객체.
+
+### 선언
+
+```java
+@Getter
+@AllArgsConstructor
+public class IdentifierResult {
+    public enum Type {
+        SD_JWT_KID,
+        SD_JWT_X5C,
+        LD_VC_DID,
+    }
+
+    private final Type type;
+    private final String value;
+}
+```
+
+### 속성
+
+| 이름  | 타입                  | 설명                                          |
+| ----- | --------------------- | --------------------------------------------- |
+| type  | IdentifierResult.Type | 식별자 타입 (SD_JWT_KID, SD_JWT_X5C, LD_VC_DID) |
+| value | String                | 실제 식별자 값                                |
+
+<div style="page-break-after: always;"></div>
+
+# 5. 유틸리티 API
+
+## 5.1. KeyUtil
+
+### 설명
+
+암호화 키 작업을 위한 유틸리티 클래스. Secp256r1 (P-256) 타원 곡선을 사용한다.
+
+### 메서드
+
+#### getPrivateKeyObject
+
+PKCS8 인코딩된 바이트로부터 EC `PrivateKey` 객체를 생성한다.
+
+```java
+public static PrivateKey getPrivateKeyObject(byte[] key)
+```
+
+| 파라미터 | 타입   | 설명                    | **M/O** |
+| -------- | ------ | ----------------------- | ------- |
+| key      | byte[] | PKCS8 인코딩된 개인키   | M       |
+
+#### getPublicKeyObject
+
+X509 인코딩된 바이트로부터 EC `PublicKey` 객체를 생성한다.
+
+```java
+public static PublicKey getPublicKeyObject(byte[] publicKeyBytes)
+```
+
+| 파라미터       | 타입   | 설명                    | **M/O** |
+| -------------- | ------ | ----------------------- | ------- |
+| publicKeyBytes | byte[] | X509 인코딩된 공개키    | M       |
+
+#### unCompressPublicKey
+
+압축된 EC 공개키(Secp256r1)를 비압축한다.
+
+```java
+public static byte[] unCompressPublicKey(byte[] compressedPublicKey)
+```
+
+| 파라미터            | 타입   | 설명                      | **M/O** |
+| ------------------- | ------ | ------------------------- | ------- |
+| compressedPublicKey | byte[] | 33바이트 압축 공개키      | M       |
+
+**반환값:** X509 인코딩된 비압축 공개키 바이트
+
+#### calculateX5tS256
+
+X.509 인증서의 SHA-256 thumbprint를 계산한다.
+
+```java
+public static String calculateX5tS256(String base64Cert)
+```
+
+| 파라미터   | 타입   | 설명                                    | **M/O** |
+| ---------- | ------ | --------------------------------------- | ------- |
+| base64Cert | String | Base64 인코딩된 DER 인증서 (x5c에서)   | M       |
+
+**반환값:** Base64url 인코딩된 SHA-256 thumbprint
+
+<div style="page-break-after: always;"></div>
+
+# 6. 에러 처리
+
+## 6.1. FormatterException
+
+### 설명
+
+OID4VC Formatter SDK의 기본 체크 예외. 전체 에러코드 참조는 [OID4VCFormatterSDKError.md](OID4VCFormatterSDKError.md)를 참조한다.
+
+## 6.2. FormatterErrorCode
+
+### 설명
+
+모든 에러코드를 정의하는 Enum. 상세 내용은 [OID4VCFormatterSDKError.md](OID4VCFormatterSDKError.md)를 참조한다.
+
+| 카테고리            | 코드 범위    | 설명                         |
+| ------------------- | ------------ | ---------------------------- |
+| VC 생성             | SSFMT01xxx   | VC 생성 관련 에러            |
+| VP Token 처리       | SSFMT02xxx   | VP 검증 관련 에러            |
+| 암호화 / 키         | SSFMT03xxx   | 암호화 작업 관련 에러        |
+| 일반                | SSFMT99xxx   | 일반 에러                    |
