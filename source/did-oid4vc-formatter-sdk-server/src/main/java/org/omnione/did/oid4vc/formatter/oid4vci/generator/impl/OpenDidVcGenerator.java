@@ -18,11 +18,14 @@ package org.omnione.did.oid4vc.formatter.oid4vci.generator.impl;
 
 import java.util.Map;
 import org.omnione.did.oid4vc.formatter.exception.FormatterException;
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.VcFormat;
 import org.omnione.did.oid4vc.formatter.oid4vci.generator.VcGenerator;
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.IssuerKeyInfo;
 
+@VcFormat("open-did-vc")
 public class OpenDidVcGenerator implements VcGenerator {
     @Override
-    public String generate(Map<String, Object> claims, Map<String, Object> keyInfo) throws FormatterException {
+    public String generate(Map<String, Object> claims, IssuerKeyInfo keyInfo) throws FormatterException {
         return (String) claims.get("vc");
     }
 }
