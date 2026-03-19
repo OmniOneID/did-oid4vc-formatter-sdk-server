@@ -19,7 +19,7 @@ package org.omnione.did.oid4vc.formatter.exception;
 /**
  * Error codes for OID4VC Formatter module.
  *
- * Code format: SSFMT + [category 2-digit] + [detail 3-digit]
+ * Code format: SSDKOVF + [category 2-digit] + [detail 3-digit]
  *   - 01: VC Generation
  *   - 02: VP Token Processing
  *   - 03: Crypto / Key
@@ -28,7 +28,7 @@ package org.omnione.did.oid4vc.formatter.exception;
 public enum FormatterErrorCode implements FormatterErrorCodeInterface {
 
     // Base
-    ERR_CODE_FORMATTER_BASE("SSFMT", ""),
+    ERR_CODE_FORMATTER_BASE("SSDKOVF", ""),
 
     // ========================================================================================
     // VC Generation (01)

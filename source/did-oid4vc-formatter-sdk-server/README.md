@@ -47,18 +47,19 @@ dependencies {
     compileOnly 'org.projectlombok:lombok:1.18.30'
     implementation files('libs/did-sd-jwt-vc-sdk-server-3.0.0.jar')
     implementation files('libs/opendid-vc-sdk-1.0.0.jar')
+    implementation files('libs/did-mso-mdoc-sdk-server-3.0.0.jar')
 
     annotationProcessor 'org.projectlombok:lombok:1.18.30'
 }
 ```
-* The `did-sd-jwt-vc-sdk-server` and `opendid-vc-sdk` SDKs are required to build this SDK.
+* The `did-sd-jwt-vc-sdk-server`, `opendid-vc-sdk`, and `did-mso-mdoc-sdk-server` SDKs are required to build this SDK.
 2. In the IDE, open the `Gradle task` window and execute the `build > build` task for the project.
 3. Once the execution is complete, the `did-oid4vc-formatter-sdk-server-3.0.0.jar` file will be generated in the `{projectPath}/build/libs/` folder.
 
 <br>
 
 ## SDK Integration Instructions
-1. Copy the `did-oid4vc-formatter-sdk-server-3.0.0.jar`, `did-sd-jwt-vc-sdk-server-3.0.0.jar`, and `opendid-vc-sdk-1.0.0.jar` files to the `libs` directory of your app project.
+1. Copy the `did-oid4vc-formatter-sdk-server-3.0.0.jar`, `did-sd-jwt-vc-sdk-server-3.0.0.jar`, `opendid-vc-sdk-1.0.0.jar`, and `did-mso-mdoc-sdk-server-3.0.0.jar` files to the `libs` directory of your app project.
 2. Add the following dependencies to the build.gradle file of your app project:
 
 ```groovy
@@ -70,10 +71,11 @@ dependencies {
     implementation files('libs/did-oid4vc-formatter-sdk-server-3.0.0.jar')
     implementation files('libs/did-sd-jwt-vc-sdk-server-3.0.0.jar')
     implementation files('libs/opendid-vc-sdk-1.0.0.jar')
+    implementation files('libs/did-mso-mdoc-sdk-server-3.0.0.jar')
 
     annotationProcessor 'org.projectlombok:lombok:1.18.30'
 ```
-* The `did-sd-jwt-vc-sdk-server` and `opendid-vc-sdk` SDKs are required to use this SDK.
+* The `did-sd-jwt-vc-sdk-server`, `opendid-vc-sdk`, and `did-mso-mdoc-sdk-server` SDKs are required to use this SDK.
 3. Synchronize `Gradle` to ensure that the dependencies are added correctly.
 
 <br>
@@ -81,8 +83,8 @@ dependencies {
 ## API Specification
 | Category | API Documentation Link |
 |------|----------------------------|
-| VcGenerator  | [OID4VC Formatter SDK Server - VcGenerator API](../../docs/OID4VC_FORMATTER_SDK_SERVER_API.md) |
-| VPTokenVerifier  | [OID4VC Formatter SDK Server - VPTokenVerifier API](../../docs/OID4VC_FORMATTER_SDK_SERVER_API.md) |
+| VcGenerator  | [OID4VC Formatter SDK Server - VcGenerator API](../../docs/api/OID4VC_FORMATTER_SDK_SERVER_API.md) |
+| VPTokenVerifier  | [OID4VC Formatter SDK Server - VPTokenVerifier API](../../docs/api/OID4VC_FORMATTER_SDK_SERVER_API.md) |
 
 ### VcGenerator
 The VcGenerator provides functionalities for generating Verifiable Credentials in OID4VCI flows.<br>
@@ -91,6 +93,7 @@ Key features include:
 * <b>Generate OpenDID VC</b>: Generates a Verifiable Credential in OpenDID format.
 * <b>Generate SD-JWT</b>: Generates a Verifiable Credential in SD-JWT (Selective Disclosure JWT) format using base64-encoded keys.
 * <b>Generate SD-JWT with Certificate</b>: Generates a Verifiable Credential in SD-JWT format with X.509 certificate chain support for issuer and holder binding.
+* <b>Generate mso_mdoc</b>: Generates a Verifiable Credential in mso_mdoc (ISO 18013-5) format using the mDoc SDK.
 
 ### VPTokenVerifier
 The VPTokenVerifier provides functionalities for verifying Verifiable Presentations in OID4VP flows.<br>
@@ -102,10 +105,11 @@ Key features include:
 * <b>Validate Presentation Binding</b>: Validates domain/challenge or aud/nonce values for presentation binding.
 * <b>Validate Signature</b>: Verifies cryptographic signatures of the credential.
 * <b>Validate Signature with X5c</b>: Verifies signatures using X.509 certificate chain validation.
+* <b>Verify mso_mdoc</b>: Verifies ISO 18013-5 mso_mdoc credentials with X.509 chain and DeviceAuth support.
 
 <br/>
 
 ## Data Class
 These are the Data classes used in the OpenDID OID4VC-Formatter-Server SDK, and their main functions are as follows:
 * <b>VerificationConfig</b>: Defines the configuration for VP Token verification, including issuer/holder public keys, client ID, and nonce.
-* <b>IdentifierResult</b>: Defines the result of issuer/holder identifier extraction, containing the identifier type (SD_JWT_KID, SD_JWT_X5C, LD_VC_DID) and value.
+* <b>IdentifierResult</b>: Defines the result of issuer/holder identifier extraction, containing the identifier type (SD_JWT_KID, SD_JWT_X5C, LD_VC_DID, MSO_MDOC_X5C) and value.

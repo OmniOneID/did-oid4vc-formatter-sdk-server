@@ -35,7 +35,8 @@ OID4VC Formatter SDK Server API
   - [1.1. VcGenerator Interface](#11-vcgenerator-interface)
   - [1.2. OpenDidVcGenerator](#12-opendidvcgenerator)
   - [1.3. SdJwtGenerator](#13-sdjwtgenerator)
-  - [1.4. SdJwtGeneratorWithCert](#14-sdjwtgeneratorwithcert)
+  - [1.4. SdJwtGeneratorWithDID](#14-sdjwtgeneratorwithdid)
+  - [1.5. MDocGenerator](#15-mdocgenerator)
 - [2. VPTokenVerifier API](#2-vptokenverifier-api)
   - [2.1. VPTokenVerifier Interface](#21-vptokenverifier-interface)
   - [2.2. verifyVerifiablePresentation](#22-verifyverifiablepresentation)
@@ -51,6 +52,7 @@ OID4VC Formatter SDK Server API
 - [3. VPTokenVerifier Implementations](#3-vptokenverifier-implementations)
   - [3.1. SDJWTVPVerifier](#31-sdjwtvpverifier)
   - [3.2. OpenDIDVPVerifier](#32-opendidvpverifier)
+  - [3.3. MDocVPVerifier](#33-mdocvpverifier)
 - [4. Data Models](#4-data-models)
   - [4.1. VerificationConfig](#41-verificationconfig)
   - [4.2. IdentifierResult](#42-identifierresult)
@@ -74,7 +76,7 @@ OID4VC Formatter SDK Server API
 
 ```java
 public interface VcGenerator {
-    String generate(Map<String, Object> claims, Map<String, Object> keyInfo) throws FormatterException;
+    String generate(Map<String, Object> claims, IssuerKeyInfo keyInfo) throws FormatterException;
 }
 ```
 
@@ -87,7 +89,7 @@ Generates a Verifiable Credential string from the given claims and key informati
 | Parameter | Type                    | Description                                    | **M/O** |
 | --------- | ----------------------- | ---------------------------------------------- | ------- |
 | claims    | Map\<String, Object\>  | Claims to include in the credential            | M       |
-| keyInfo   | Map\<String, Object\>  | Key and signing information                    | M       |
+| keyInfo   | IssuerKeyInfo          | Key and signing information DTO                | M       |
 
 **Returns:** `String` - The generated credential string
 
@@ -148,17 +150,17 @@ Generates an SD-JWT credential with issuer signing and holder public key binding
 | privateKey          | String        | Base64-encoded PKCS8 private key of the issuer       | M       |
 | publicKey           | String        | Base64-encoded compressed public key of the holder   | M       |
 | issuerKid           | String        | Issuer key ID (default: `did:omn:issuer?versionId=1#assert`) | O       |
-| issuerkeyAlgorithm  | String        | Key algorithm (default: `Secp256r1`)                 | O       |
+| issuerKeyAlgorithm  | String        | Key algorithm (default: `Secp256r1`)                 | O       |
 | credentialSchemaUrl | String        | Credential schema URL (default: `https://credentials.gov.kr/identity_credential`) | O       |
 | compactSigner       | CompactSigner | Custom signer implementation                         | M       |
 
 **Returns:** `String` - The SD-JWT credential string
 
-**Throws:** `FormatterException` - With error code `SSFMT01000` if generation fails
+**Throws:** `FormatterException` - With error code `SSDKOVF01000` if generation fails
 
 <div style="page-break-after: always;"></div>
 
-## 1.4. SdJwtGeneratorWithCert
+## 1.4. SdJwtGeneratorWithDID
 
 ### Description
 
@@ -167,7 +169,7 @@ Generates SD-JWT format Verifiable Credentials with X.509 certificate chain supp
 ### Declaration
 
 ```java
-public class SdJwtGeneratorWithCert implements VcGenerator
+public class SdJwtGeneratorWithDID implements VcGenerator
 ```
 
 ### generate
@@ -182,19 +184,52 @@ Generates an SD-JWT credential with X.509 certificate chain in the `x5c` header.
 | ------------------- | ---------------------- | ---------------------------------------------------- | ------- |
 | privateKey          | String                 | Base64-encoded PKCS8 private key of the issuer       | M       |
 | publicKey           | String                 | Base64-encoded compressed public key of the holder   | M       |
-| issuerkeyAlgorithm  | String                 | Key algorithm (default: `Secp256r1`)                 | O       |
+| issuerKeyAlgorithm  | String                 | Key algorithm (default: `Secp256r1`)                 | O       |
 | credentialSchemaUrl | String                 | Credential schema URL                                | O       |
 | compactSigner       | CompactSigner          | Custom signer implementation                         | M       |
-| proof_jwk           | Map\<String, Object\>  | JWK from holder's proof (optional, used for holder binding) | O       |
+| proofJwk            | Map\<String, Object\>  | JWK from holder's proof (optional, used for holder binding) | O       |
 
 **Behavior:**
-- If `proof_jwk` is provided, it is used for holder binding in the `cnf` claim.
-- If `proof_jwk` is not provided, the holder's X.509 certificate (`holder.crt`) is loaded and used for binding.
+- If `proofJwk` is provided, it is used for holder binding in the `cnf` claim.
+- If `proofJwk` is not provided, the holder's X.509 certificate (`holder.crt`) is loaded and used for binding.
 - Issuer X.509 chain is loaded from `issuer.crt` and `intermediate.crt`.
 
 **Returns:** `String` - The SD-JWT credential string with x5c header
 
-**Throws:** `FormatterException` - With error code `SSFMT01000` if generation fails
+**Throws:** `FormatterException` - With error code `SSDKOVF01000` if generation fails
+
+## 1.5. MDocGenerator
+
+### Description
+
+Generates mso_mdoc format Verifiable Credentials by delegating to the mDoc SDK's `OID4VCIssuer`. Registered with `@VcFormat("mso-mdoc")`.
+
+### Declaration
+
+```java
+@VcFormat("mso-mdoc")
+public class MDocGenerator implements VcGenerator
+```
+
+### generate
+
+Generates an mDoc credential using claims and key information from `IssuerKeyInfo`.
+
+**Claims Parameter:** The claims to include in the mDoc as elementIdentifiers.
+
+**IssuerKeyInfo Fields Used:**
+
+| Field            | Type          | Description                                          | **M/O** |
+| ---------------- | ------------- | ---------------------------------------------------- | ------- |
+| compactSigner    | CompactSigner | Wallet/HSM-based signing interface                   | O       |
+| privateKey       | String        | Base64-encoded PKCS8 private key of the issuer       | O       |
+| issuerKid        | String        | Issuer key identifier (DID URL)                      | O       |
+| x5cList          | List\<String\>| Issuer X.509 certificate chain (Base64)              | O       |
+| holderX5c        | String        | Holder X.509 certificate (Base64)                    | O       |
+| proofJwk         | Map           | Holder's JWK from proof                              | O       |
+| issuerKeyAlgorithm | String      | Key algorithm (e.g., "Secp256r1")                    | O       |
+
+**Returns:** `String` - Base64URL-encoded IssuerSigned CBOR wrapped in DeviceResponse
 
 <div style="page-break-after: always;"></div>
 
@@ -254,7 +289,7 @@ boolean verifyVerifiablePresentation(String credential, VerificationConfig verif
 
 | Exception          | Error Code | Description                                |
 | ------------------ | ---------- | ------------------------------------------ |
-| FormatterException | SSFMT02004 | VP verification failed                     |
+| FormatterException | SSDKOVF02004 | VP verification failed                     |
 
 <div style="page-break-after: always;"></div>
 
@@ -298,7 +333,7 @@ String getFormat();
 
 | Type   | Description                                                  |
 | ------ | ------------------------------------------------------------ |
-| String | Format identifier (e.g., `"dc+sd-jwt"`, `"ldp_vp"`)         |
+| String | Format identifier (e.g., `"dc+sd-jwt"`, `"opendid_vc"`, `"mso_mdoc"`) |
 
 <div style="page-break-after: always;"></div>
 
@@ -326,7 +361,7 @@ IdentifierResult extractIssuerIdentifier(String credential) throws FormatterExce
 
 | Type             | Description                                                |
 | ---------------- | ---------------------------------------------------------- |
-| IdentifierResult | Contains type (SD_JWT_KID, SD_JWT_X5C, LD_VC_DID) and value, or `null` if not present |
+| IdentifierResult | Contains type (SD_JWT_KID, SD_JWT_X5C, LD_VC_DID, MSO_MDOC_X5C) and value, or `null` if not present |
 
 ## 2.6. extractHolderIdentifier
 
@@ -437,7 +472,7 @@ boolean validateSignatureWithX5c(String credential, List<X509Certificate> truste
 
 | Exception          | Error Code | Description                                            |
 | ------------------ | ---------- | ------------------------------------------------------ |
-| FormatterException | SSFMT02005 | X.509 validation not supported for this format         |
+| FormatterException | SSDKOVF02005 | X.509 validation not supported for this format         |
 
 ## 2.10. extractBoundClientId
 
@@ -498,7 +533,43 @@ Verifies OpenDID JSON-LD based Verifiable Presentations. Registered as a Spring 
 - Domain and challenge validation for presentation binding
 
 **Limitations:**
-- `validateSignatureWithX5c()` is not supported (throws `FormatterException` with `SSFMT02005`)
+- `validateSignatureWithX5c()` is not supported (throws `FormatterException` with `SSDKOVF02005`)
+
+## 3.3. MDocVPVerifier
+
+### Description
+
+Verifies ISO 18013-5 mso_mdoc (mdoc/mDL) credentials. Delegates core verification and parsing to SDK classes from did-mso-mdoc-sdk-server. Registered as a Spring `@Component`.
+
+**Supported Format:** `mso_mdoc`
+
+**Format Detection:** Decodes Base64 and checks for CBOR DeviceResponse structure (tag 24, "documents", or "version" keys).
+
+**Key Features:**
+- Issuer identifier extraction via x5chain SHA-256 thumbprint
+- Holder identifier extraction via deviceKey COSE_Key SHA-256 thumbprint
+- DeviceAuth presentation binding validation (requires `responseUri` parameter)
+- X.509 certificate chain signature validation via `validateSignatureWithX5c()`
+
+**Limitations:**
+- `verifyVerifiablePresentation()` is not supported (requires x5c-based verification)
+- `validateSignature()` with kid-based keys is not supported
+- `extractBoundClientId()` and `extractBoundNonce()` always return null
+
+**Additional Method:**
+
+```java
+public boolean validatePresentationBinding(String credential, String expectedClientId, String expectedNonce, String responseUri)
+```
+
+| Parameter    | Type   | Description                                   | **M/O** |
+| ------------ | ------ | --------------------------------------------- | ------- |
+| credential   | String | Base64URL-encoded mDoc DeviceResponse          | M       |
+| expectedClientId | String | Expected verifier client ID              | M       |
+| expectedNonce | String | Expected nonce                                | M       |
+| responseUri  | String | Verifier's response URI for SessionTranscript  | M       |
+
+This 4-parameter overload is required for mDoc because the OID4VP SessionTranscript includes the responseUri.
 
 <div style="page-break-after: always;"></div>
 
@@ -561,6 +632,7 @@ public class IdentifierResult {
         SD_JWT_KID,
         SD_JWT_X5C,
         LD_VC_DID,
+        MSO_MDOC_X5C,
     }
 
     private final Type type;
@@ -572,7 +644,7 @@ public class IdentifierResult {
 
 | Name  | Type                  | Description                                         |
 | ----- | --------------------- | --------------------------------------------------- |
-| type  | IdentifierResult.Type | Identifier type (SD_JWT_KID, SD_JWT_X5C, LD_VC_DID) |
+| type  | IdentifierResult.Type | Identifier type (SD_JWT_KID, SD_JWT_X5C, LD_VC_DID, MSO_MDOC_X5C) |
 | value | String                | The actual identifier value                         |
 
 <div style="page-break-after: always;"></div>
@@ -657,7 +729,7 @@ Enum defining all error codes. See [OID4VCFormatterSDKError.md](OID4VCFormatterS
 
 | Category             | Code Range   | Description                          |
 | -------------------- | ------------ | ------------------------------------ |
-| VC Generation        | SSFMT01xxx   | VC generation errors                 |
-| VP Token Processing  | SSFMT02xxx   | VP verification errors               |
-| Crypto / Key         | SSFMT03xxx   | Cryptographic operation errors       |
-| General              | SSFMT99xxx   | General errors                       |
+| VC Generation        | SSDKOVF01xxx   | VC generation errors                 |
+| VP Token Processing  | SSDKOVF02xxx   | VP verification errors               |
+| Crypto / Key         | SSDKOVF03xxx   | Cryptographic operation errors       |
+| General              | SSDKOVF99xxx   | General errors                       |

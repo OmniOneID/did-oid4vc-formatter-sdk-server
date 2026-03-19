@@ -16,8 +16,6 @@
 
 package org.omnione.did.oid4vc.formatter.oid4vp.verifier.impl;
 
-import com.upokecenter.cbor.CBORObject;
-import com.upokecenter.cbor.CBORType;
 import java.security.MessageDigest;
 import java.security.cert.X509Certificate;
 import java.util.Base64;
@@ -56,21 +54,7 @@ public class MDocVPVerifier implements VPTokenVerifier {
         return false;
       }
 
-      CBORObject cbor = CBORObject.DecodeFromBytes(decoded);
-
-      if (cbor.isTagged() && cbor.getMostInnerTag().ToInt32Checked() == 24) {
-        return true;
-      }
-
-      if (cbor.getType() == CBORType.Map && cbor.ContainsKey("documents")) {
-        return true;
-      }
-
-      if (cbor.getType() == CBORType.Map && cbor.ContainsKey("version")) {
-        return true;
-      }
-
-      return false;
+      return MDocParser.isDeviceResponse(decoded);
     } catch (Exception e) {
       log.debug("Not an mdoc credential: {}", e.getMessage());
       return false;
@@ -98,8 +82,7 @@ public class MDocVPVerifier implements VPTokenVerifier {
     }
 
     try {
-      CBORObject issuerAuth = MDocParser.extractIssuerAuth(credential);
-      List<byte[]> x5chain = MDocParser.extractX5Chain(issuerAuth);
+      List<byte[]> x5chain = MDocParser.extractX5Chain(credential);
 
       if (x5chain == null || x5chain.isEmpty()) {
         log.warn("No x5chain found in IssuerAuth");
@@ -130,16 +113,12 @@ public class MDocVPVerifier implements VPTokenVerifier {
     }
 
     try {
-      CBORObject issuerAuth = MDocParser.extractIssuerAuth(credential);
-      CBORObject mso = MDocParser.extractMSO(issuerAuth);
-      CBORObject deviceKeyCose = MDocParser.extractDeviceKey(mso);
+      byte[] coseKeyBytes = MDocParser.extractDeviceKeyBytes(credential);
 
-      if (deviceKeyCose == null) {
+      if (coseKeyBytes == null) {
         log.debug("No deviceKey in MSO");
         return null;
       }
-
-      byte[] coseKeyBytes = deviceKeyCose.EncodeToBytes();
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
       byte[] thumbprint = digest.digest(coseKeyBytes);
       String thumbprintB64url = Base64.getUrlEncoder().withoutPadding().encodeToString(thumbprint);

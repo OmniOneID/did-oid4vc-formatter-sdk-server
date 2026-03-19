@@ -35,7 +35,8 @@ OID4VC Formatter SDK Server API
   - [1.1. VcGenerator 인터페이스](#11-vcgenerator-인터페이스)
   - [1.2. OpenDidVcGenerator](#12-opendidvcgenerator)
   - [1.3. SdJwtGenerator](#13-sdjwtgenerator)
-  - [1.4. SdJwtGeneratorWithCert](#14-sdjwtgeneratorwithcert)
+  - [1.4. SdJwtGeneratorWithDID](#14-sdjwtgeneratorwithdid)
+  - [1.5. MDocGenerator](#15-mdocgenerator)
 - [2. VPTokenVerifier API](#2-vptokenverifier-api)
   - [2.1. VPTokenVerifier 인터페이스](#21-vptokenverifier-인터페이스)
   - [2.2. verifyVerifiablePresentation](#22-verifyverifiablepresentation)
@@ -51,6 +52,7 @@ OID4VC Formatter SDK Server API
 - [3. VPTokenVerifier 구현체](#3-vptokenverifier-구현체)
   - [3.1. SDJWTVPVerifier](#31-sdjwtvpverifier)
   - [3.2. OpenDIDVPVerifier](#32-opendidvpverifier)
+  - [3.3. MDocVPVerifier](#33-mdocvpverifier)
 - [4. 데이터 모델](#4-데이터-모델)
   - [4.1. VerificationConfig](#41-verificationconfig)
   - [4.2. IdentifierResult](#42-identifierresult)
@@ -74,7 +76,7 @@ OID4VC Formatter SDK Server API
 
 ```java
 public interface VcGenerator {
-    String generate(Map<String, Object> claims, Map<String, Object> keyInfo) throws FormatterException;
+    String generate(Map<String, Object> claims, IssuerKeyInfo keyInfo) throws FormatterException;
 }
 ```
 
@@ -87,7 +89,7 @@ public interface VcGenerator {
 | 파라미터 | 타입                    | 설명                              | **M/O** |
 | -------- | ----------------------- | --------------------------------- | ------- |
 | claims   | Map\<String, Object\>  | 자격증명에 포함할 클레임          | M       |
-| keyInfo  | Map\<String, Object\>  | 키 및 서명 정보                   | M       |
+| keyInfo  | IssuerKeyInfo          | 키 및 서명 정보 DTO               | M       |
 
 **반환값:** `String` - 생성된 자격증명 문자열
 
@@ -146,17 +148,17 @@ public class SdJwtGenerator implements VcGenerator
 | privateKey          | String        | 발급자의 Base64 인코딩된 PKCS8 개인키                  | M       |
 | publicKey           | String        | 보유자의 Base64 인코딩된 압축 공개키                   | M       |
 | issuerKid           | String        | 발급자 키 ID (기본값: `did:omn:issuer?versionId=1#assert`) | O       |
-| issuerkeyAlgorithm  | String        | 키 알고리즘 (기본값: `Secp256r1`)                      | O       |
+| issuerKeyAlgorithm  | String        | 키 알고리즘 (기본값: `Secp256r1`)                      | O       |
 | credentialSchemaUrl | String        | 자격증명 스키마 URL (기본값: `https://credentials.gov.kr/identity_credential`) | O       |
 | compactSigner       | CompactSigner | 커스텀 서명 구현체                                     | M       |
 
 **반환값:** `String` - SD-JWT 자격증명 문자열
 
-**예외:** `FormatterException` - 에러코드 `SSFMT01000`으로 생성 실패 시 발생
+**예외:** `FormatterException` - 에러코드 `SSDKOVF01000`으로 생성 실패 시 발생
 
 <div style="page-break-after: always;"></div>
 
-## 1.4. SdJwtGeneratorWithCert
+## 1.4. SdJwtGeneratorWithDID
 
 ### 설명
 
@@ -165,7 +167,7 @@ X.509 인증서 체인을 지원하는 SD-JWT 포맷의 Verifiable Credential을
 ### 선언
 
 ```java
-public class SdJwtGeneratorWithCert implements VcGenerator
+public class SdJwtGeneratorWithDID implements VcGenerator
 ```
 
 ### generate
@@ -178,19 +180,52 @@ public class SdJwtGeneratorWithCert implements VcGenerator
 | ------------------- | ---------------------- | ------------------------------------------------------ | ------- |
 | privateKey          | String                 | 발급자의 Base64 인코딩된 PKCS8 개인키                  | M       |
 | publicKey           | String                 | 보유자의 Base64 인코딩된 압축 공개키                   | M       |
-| issuerkeyAlgorithm  | String                 | 키 알고리즘 (기본값: `Secp256r1`)                      | O       |
+| issuerKeyAlgorithm  | String                 | 키 알고리즘 (기본값: `Secp256r1`)                      | O       |
 | credentialSchemaUrl | String                 | 자격증명 스키마 URL                                    | O       |
 | compactSigner       | CompactSigner          | 커스텀 서명 구현체                                     | M       |
-| proof_jwk           | Map\<String, Object\>  | 보유자 증명의 JWK (선택, 보유자 바인딩에 사용)         | O       |
+| proofJwk            | Map\<String, Object\>  | 보유자 증명의 JWK (선택, 보유자 바인딩에 사용)         | O       |
 
 **동작 방식:**
-- `proof_jwk`가 제공되면 `cnf` 클레임의 보유자 바인딩에 사용된다.
-- `proof_jwk`가 제공되지 않으면 보유자의 X.509 인증서(`holder.crt`)를 로드하여 바인딩에 사용한다.
+- `proofJwk`가 제공되면 `cnf` 클레임의 보유자 바인딩에 사용된다.
+- `proofJwk`가 제공되지 않으면 보유자의 X.509 인증서(`holder.crt`)를 로드하여 바인딩에 사용한다.
 - 발급자 X.509 체인은 `issuer.crt`와 `intermediate.crt`에서 로드한다.
 
 **반환값:** `String` - x5c 헤더가 포함된 SD-JWT 자격증명 문자열
 
-**예외:** `FormatterException` - 에러코드 `SSFMT01000`으로 생성 실패 시 발생
+**예외:** `FormatterException` - 에러코드 `SSDKOVF01000`으로 생성 실패 시 발생
+
+## 1.5. MDocGenerator
+
+### 설명
+
+mDoc SDK의 `OID4VCIssuer`에 위임하여 mso_mdoc 포맷의 Verifiable Credential을 생성한다. `@VcFormat("mso-mdoc")`으로 등록된다.
+
+### 선언
+
+```java
+@VcFormat("mso-mdoc")
+public class MDocGenerator implements VcGenerator
+```
+
+### generate
+
+`IssuerKeyInfo`의 클레임과 키 정보를 사용하여 mDoc 자격증명을 생성한다.
+
+**Claims 파라미터:** mDoc의 elementIdentifier로 포함할 클레임.
+
+**IssuerKeyInfo 사용 필드:**
+
+| 필드             | 타입          | 설명                                                 | **M/O** |
+| ---------------- | ------------- | ---------------------------------------------------- | ------- |
+| compactSigner    | CompactSigner | 월렛/HSM 기반 서명 인터페이스                        | O       |
+| privateKey       | String        | 발급자의 Base64 인코딩된 PKCS8 개인키                | O       |
+| issuerKid        | String        | 발급자 키 식별자 (DID URL)                           | O       |
+| x5cList          | List\<String\>| 발급자 X.509 인증서 체인 (Base64)                    | O       |
+| holderX5c        | String        | 보유자 X.509 인증서 (Base64)                         | O       |
+| proofJwk         | Map           | 보유자 증명의 JWK                                    | O       |
+| issuerKeyAlgorithm | String      | 키 알고리즘 (예: "Secp256r1")                        | O       |
+
+**반환값:** `String` - DeviceResponse로 래핑된 Base64URL 인코딩 IssuerSigned CBOR
 
 <div style="page-break-after: always;"></div>
 
@@ -250,7 +285,7 @@ boolean verifyVerifiablePresentation(String credential, VerificationConfig verif
 
 | 예외               | 에러코드   | 설명                                |
 | ------------------ | ---------- | ----------------------------------- |
-| FormatterException | SSFMT02004 | VP 검증 실패                        |
+| FormatterException | SSDKOVF02004 | VP 검증 실패                        |
 
 ## 2.3. supports
 
@@ -290,7 +325,7 @@ IdentifierResult extractIssuerIdentifier(String credential) throws FormatterExce
 | ---------- | ------ | ----------------- | ------- |
 | credential | String | 자격증명 문자열   | M       |
 
-**반환값:** `IdentifierResult` - 타입(SD_JWT_KID, SD_JWT_X5C, LD_VC_DID)과 값을 포함, 없으면 `null`
+**반환값:** `IdentifierResult` - 타입(SD_JWT_KID, SD_JWT_X5C, LD_VC_DID, MSO_MDOC_X5C)과 값을 포함, 없으면 `null`
 
 ## 2.6. extractHolderIdentifier
 
@@ -351,7 +386,7 @@ boolean validateSignatureWithX5c(String credential, List<X509Certificate> truste
 | credential   | String                    | 자격증명 문자열                         | M       |
 | trustedRoots | List\<X509Certificate\>   | 체인 검증을 위한 신뢰 루트 인증서       | M       |
 
-**예외:** `FormatterException` - 에러코드 `SSFMT02005`로 해당 포맷에서 X.509 검증 미지원 시
+**예외:** `FormatterException` - 에러코드 `SSDKOVF02005`로 해당 포맷에서 X.509 검증 미지원 시
 
 ## 2.10. extractBoundClientId
 
@@ -408,7 +443,43 @@ OpenDID JSON-LD 기반 Verifiable Presentation을 검증한다. Spring `@Compone
 - 프레젠테이션 바인딩을 위한 domain, challenge 검증
 
 **제한사항:**
-- `validateSignatureWithX5c()`는 지원되지 않음 (에러코드 `SSFMT02005`의 `FormatterException` 발생)
+- `validateSignatureWithX5c()`는 지원되지 않음 (에러코드 `SSDKOVF02005`의 `FormatterException` 발생)
+
+## 3.3. MDocVPVerifier
+
+### 설명
+
+ISO 18013-5 mso_mdoc (mdoc/mDL) 자격증명을 검증한다. did-mso-mdoc-sdk-server의 SDK 클래스에 핵심 검증 및 파싱을 위임한다. Spring `@Component`로 등록된다.
+
+**지원 포맷:** `mso_mdoc`
+
+**포맷 감지:** Base64를 디코딩하여 CBOR DeviceResponse 구조(tag 24, "documents" 또는 "version" 키)를 확인한다.
+
+**주요 기능:**
+- x5chain SHA-256 thumbprint를 통한 발급자 식별자 추출
+- deviceKey COSE_Key SHA-256 thumbprint를 통한 보유자 식별자 추출
+- DeviceAuth 프레젠테이션 바인딩 검증 (`responseUri` 파라미터 필요)
+- `validateSignatureWithX5c()`를 통한 X.509 인증서 체인 서명 검증
+
+**제한사항:**
+- `verifyVerifiablePresentation()`은 지원되지 않음 (x5c 기반 검증 필요)
+- kid 기반 키를 사용하는 `validateSignature()`는 지원되지 않음
+- `extractBoundClientId()`와 `extractBoundNonce()`는 항상 null을 반환
+
+**추가 메서드:**
+
+```java
+public boolean validatePresentationBinding(String credential, String expectedClientId, String expectedNonce, String responseUri)
+```
+
+| 파라미터     | 타입   | 설명                                          | **M/O** |
+| ------------ | ------ | --------------------------------------------- | ------- |
+| credential   | String | Base64URL 인코딩된 mDoc DeviceResponse         | M       |
+| expectedClientId | String | 기대 검증자 클라이언트 ID                 | M       |
+| expectedNonce | String | 기대 nonce                                    | M       |
+| responseUri  | String | SessionTranscript를 위한 검증자의 response URI | M       |
+
+이 4-파라미터 오버로드는 OID4VP SessionTranscript에 responseUri가 포함되기 때문에 mDoc에 필요하다.
 
 <div style="page-break-after: always;"></div>
 
@@ -471,6 +542,7 @@ public class IdentifierResult {
         SD_JWT_KID,
         SD_JWT_X5C,
         LD_VC_DID,
+        MSO_MDOC_X5C,
     }
 
     private final Type type;
@@ -482,7 +554,7 @@ public class IdentifierResult {
 
 | 이름  | 타입                  | 설명                                          |
 | ----- | --------------------- | --------------------------------------------- |
-| type  | IdentifierResult.Type | 식별자 타입 (SD_JWT_KID, SD_JWT_X5C, LD_VC_DID) |
+| type  | IdentifierResult.Type | 식별자 타입 (SD_JWT_KID, SD_JWT_X5C, LD_VC_DID, MSO_MDOC_X5C) |
 | value | String                | 실제 식별자 값                                |
 
 <div style="page-break-after: always;"></div>
@@ -567,7 +639,7 @@ OID4VC Formatter SDK의 기본 체크 예외. 전체 에러코드 참조는 [OID
 
 | 카테고리            | 코드 범위    | 설명                         |
 | ------------------- | ------------ | ---------------------------- |
-| VC 생성             | SSFMT01xxx   | VC 생성 관련 에러            |
-| VP Token 처리       | SSFMT02xxx   | VP 검증 관련 에러            |
-| 암호화 / 키         | SSFMT03xxx   | 암호화 작업 관련 에러        |
-| 일반                | SSFMT99xxx   | 일반 에러                    |
+| VC 생성             | SSDKOVF01xxx   | VC 생성 관련 에러            |
+| VP Token 처리       | SSDKOVF02xxx   | VP 검증 관련 에러            |
+| 암호화 / 키         | SSDKOVF03xxx   | 암호화 작업 관련 에러        |
+| 일반                | SSDKOVF99xxx   | 일반 에러                    |
