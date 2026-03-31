@@ -16,37 +16,86 @@
 
 package org.omnione.did.oid4vc.formatter.oid4vci.generator.impl;
 
-import java.security.PrivateKey;
-import java.security.PublicKey;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
-import org.bouncycastle.util.encoders.Base64;
+
 import org.omnione.did.oid4vc.formatter.exception.FormatterErrorCode;
 import org.omnione.did.oid4vc.formatter.exception.FormatterException;
 import org.omnione.did.oid4vc.formatter.oid4vci.generator.VcGenerator;
-import org.omnione.did.oid4vc.formatter.util.KeyUtil;
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.VcFormat;
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.IssuerKeyInfo;
 import org.omnione.did.sdjwt.core.oid4vci.CompactSigner;
 import org.omnione.did.sdjwt.core.oid4vci.OID4VCIssuer;
 
+@VcFormat("dc+sd-jwt")
 public class SdJwtGenerator implements VcGenerator {
     @Override
-    public String generate(Map<String, Object> claims, Map<String, Object> keyInfo) throws FormatterException {
+    public String generate(Map<String, Object> claims, IssuerKeyInfo keyInfo) throws FormatterException {
         System.out.println("SdJwtGenerator generate");
         try {
-            String privateKey = (String) keyInfo.get("privateKey");
-            String publicKey = (String) keyInfo.get("publicKey");
-            String issuerKid = (String) keyInfo.getOrDefault("issuerKid", "did:omn:issuer?versionId=1#assert");
-            String issuerkeyAlgorithm = (String) keyInfo.getOrDefault("issuerkeyAlgorithm", "Secp256r1");
-            String credentialSchemaUrl = (String) keyInfo.getOrDefault("credentialSchemaUrl", "https://credentials.gov.kr/identity_credential");
-            CompactSigner compactSigner = (CompactSigner) keyInfo.get("compactSigner");
-//            String keyId = (String) keyInfo.get("keyId");
+            String privateKey = keyInfo.getPrivateKey();
+            String publicKey = keyInfo.getPublicKey();
+            
+            // Extract proofJwk from keyInfo
+            Map<String, Object> proofJwk = keyInfo.getProofJwk();
 
-            PrivateKey privateKeyObject = KeyUtil.getPrivateKeyObject(Base64.decode(privateKey));
-            PublicKey publicKeyObject = KeyUtil.getPublicKeyObject(KeyUtil.unCompressPublicKey(Base64.decode(publicKey)));
+            String issuerKid = keyInfo.getIssuerKid();
+            String issuerKeyAlgorithm = keyInfo.getIssuerKeyAlgorithm();
+            String credentialSchemaUrl = keyInfo.getCredentialSchemaUrl(); //"urn.eu.pid.1"
+            org.omnione.did.oid4vc.formatter.oid4vci.generator.CompactSigner commonSigner = keyInfo.getCompactSigner();
 
-            OID4VCIssuer issuer = new OID4VCIssuer(compactSigner, issuerKid, issuerkeyAlgorithm);
-            return issuer.issueCredential(credentialSchemaUrl, claims, publicKeyObject);
+            List<String> x5cChainList = keyInfo.getX5cList();
+            if (x5cChainList == null || x5cChainList.isEmpty()) {
+                x5cChainList = getX5cHeader();
+            }
+
+            // Bridge to SD-JWT specific CompactSigner
+            CompactSigner sdjwtSigner = (kid, hash) -> {
+                try {
+                    return commonSigner.sign(kid, hash);
+                } catch (Exception e) {
+                    throw new RuntimeException("SD-JWT signing failed", e);
+                }
+            };
+
+            OID4VCIssuer issuer = new OID4VCIssuer(sdjwtSigner, "assert", issuerKeyAlgorithm, "https://opendid-issuer.dev", x5cChainList);
+
+            if (proofJwk != null) {
+                System.out.println("Converting JWK from proof to self-signed x5c for holder binding");
+                return issuer.issueCredential(credentialSchemaUrl, claims, proofJwk);
+            } else {
+                List<String> holderX5cChain = keyInfo.getHolderX5c();
+                if (holderX5cChain == null || holderX5cChain.isEmpty()) {
+                    holderX5cChain = getHolderX5cHeader();
+                }
+                System.out.println("Using default holder.crt for holder binding (cnf)");
+                return issuer.issueCredential(credentialSchemaUrl, claims, holderX5cChain);
+            }
         } catch (Exception e) {
             throw new FormatterException(FormatterErrorCode.ERR_CODE_VC_GENERATE_FAILED, "Failed to generate SD-JWT credential", e);
         }
+    }
+
+    public List<String> getX5cHeader() throws Exception {
+        List<String> x5c = new ArrayList<>();
+        x5c.add(loadCertBase64("issuer.crt"));
+        x5c.add(loadCertBase64("intermediate.crt"));
+        return x5c;
+    }
+
+    public List<String> getHolderX5cHeader() throws Exception {
+        List<String> x5c = new ArrayList<>();
+        x5c.add(loadCertBase64("holder.crt"));
+        return x5c;
+    }
+
+    private String loadCertBase64(String path) throws Exception {
+        String pem = new String(Files.readAllBytes(Paths.get(path)));
+        return pem.replace("-----BEGIN CERTIFICATE-----", "")
+                .replace("-----END CERTIFICATE-----", "")
+                .replaceAll("\\s", "");
     }
 }

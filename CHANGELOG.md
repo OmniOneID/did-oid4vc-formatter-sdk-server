@@ -1,6 +1,6 @@
 # Changelog
 
-## v3.0.0 (2026-02-13)
+## v3.0.0 (2026-03-19)
 
 ### New Features
 
@@ -8,9 +8,11 @@
 - VC generation interface with pluggable format support
   - OpenDID VC format generator
   - SD-JWT format generator (with key binding and certificate chain support)
+  - mso_mdoc format generator (MDocGenerator)
 - VP Token verification interface with multi-format support
   - SD-JWT VP verifier (RFC 9901 compliant, with optional Key Binding)
   - OpenDID JSON-LD VP verifier
+  - mso_mdoc VP verifier (MDocVPVerifier) with X.509 chain and DeviceAuth support
 - Identifier extraction from credentials (issuer/holder)
 - Fine-grained verification API (presentation binding, signature, X.509 chain)
 - Cryptographic key utilities (EC key handling, public key decompression, X.509 thumbprint)

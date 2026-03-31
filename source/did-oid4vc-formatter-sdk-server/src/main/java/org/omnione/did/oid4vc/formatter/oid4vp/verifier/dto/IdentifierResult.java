@@ -27,6 +27,7 @@ public class IdentifierResult {
     SD_JWT_KID,
     SD_JWT_X5C,
     LD_VC_DID,
+    MSO_MDOC_X5C,
   }
 
   private final Type type;

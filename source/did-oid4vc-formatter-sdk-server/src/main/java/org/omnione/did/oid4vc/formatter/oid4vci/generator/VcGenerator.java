@@ -18,7 +18,8 @@ package org.omnione.did.oid4vc.formatter.oid4vci.generator;
 
 import java.util.Map;
 import org.omnione.did.oid4vc.formatter.exception.FormatterException;
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.IssuerKeyInfo;
 
 public interface VcGenerator {
-    String generate(Map<String, Object> claims, Map<String, Object> keyInfo) throws FormatterException;
+    String generate(Map<String, Object> claims, IssuerKeyInfo keyInfo) throws FormatterException;
 }
