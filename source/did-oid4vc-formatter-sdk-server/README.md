@@ -46,7 +46,7 @@ dependencies {
     compileOnly 'org.springframework:spring-context:6.1.5'
     compileOnly 'org.projectlombok:lombok:1.18.30'
     implementation files('libs/did-sd-jwt-vc-sdk-server-3.0.0.jar')
-    implementation files('libs/opendid-vc-sdk-1.0.0.jar')
+    implementation files('libs/opendid-vc-sdk-server-1.0.0.jar')
     implementation files('libs/did-mso-mdoc-sdk-server-3.0.0.jar')
 
     annotationProcessor 'org.projectlombok:lombok:1.18.30'
@@ -59,7 +59,7 @@ dependencies {
 <br>
 
 ## SDK Integration Instructions
-1. Copy the `did-oid4vc-formatter-sdk-server-3.0.0.jar`, `did-sd-jwt-vc-sdk-server-3.0.0.jar`, `opendid-vc-sdk-1.0.0.jar`, and `did-mso-mdoc-sdk-server-3.0.0.jar` files to the `libs` directory of your app project.
+1. Copy the `did-oid4vc-formatter-sdk-server-3.0.0.jar`, `did-sd-jwt-vc-sdk-server-3.0.0.jar`, `opendid-vc-sdk-server-1.0.0.jar`, and `did-mso-mdoc-sdk-server-3.0.0.jar` files to the `libs` directory of your app project.
 2. Add the following dependencies to the build.gradle file of your app project:
 
 ```groovy
@@ -70,7 +70,7 @@ dependencies {
     compileOnly 'org.projectlombok:lombok:1.18.30'
     implementation files('libs/did-oid4vc-formatter-sdk-server-3.0.0.jar')
     implementation files('libs/did-sd-jwt-vc-sdk-server-3.0.0.jar')
-    implementation files('libs/opendid-vc-sdk-1.0.0.jar')
+    implementation files('libs/opendid-vc-sdk-server-1.0.0.jar')
     implementation files('libs/did-mso-mdoc-sdk-server-3.0.0.jar')
 
     annotationProcessor 'org.projectlombok:lombok:1.18.30'

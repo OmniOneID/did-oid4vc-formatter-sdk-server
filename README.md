@@ -112,7 +112,7 @@ Libraries can be found in the [Releases](https://github.com/OmniOneID/did-oid4vc
     compileOnly 'org.projectlombok:lombok:1.18.30'
     annotationProcessor 'org.projectlombok:lombok:1.18.30'
 ```
-2. Place the required library JAR files (`did-sd-jwt-vc-sdk-server-3.0.0.jar`, `opendid-vc-sdk-1.0.0.jar`, `did-mso-mdoc-sdk-server-3.0.0.jar`) into the `libs` directory.
+2. Place the required library JAR files (`did-sd-jwt-vc-sdk-server-3.0.0.jar`, `opendid-vc-sdk-server-1.0.0.jar`, `did-mso-mdoc-sdk-server-3.0.0.jar`) into the `libs` directory.
 3. Sync `Gradle` to ensure the dependencies are properly added.
 
 ## API Reference

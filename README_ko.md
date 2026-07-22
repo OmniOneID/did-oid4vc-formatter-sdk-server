@@ -111,7 +111,7 @@ dependencies {
     compileOnly 'org.projectlombok:lombok:1.18.30'
     annotationProcessor 'org.projectlombok:lombok:1.18.30'
 ```
-2. 필요한 라이브러리 JAR 파일(`did-sd-jwt-vc-sdk-server-3.0.0.jar`, `opendid-vc-sdk-1.0.0.jar`)을 `libs` 디렉토리에 배치한다.
+2. 필요한 라이브러리 JAR 파일(`did-sd-jwt-vc-sdk-server-3.0.0.jar`, `opendid-vc-sdk-server-1.0.0.jar`)을 `libs` 디렉토리에 배치한다.
 3. `Gradle`을 동기화하여 의존성이 제대로 추가되었는지 확인한다.
 
 ## API 참조
