@@ -26,7 +26,9 @@ import java.security.Security;
 import java.security.spec.InvalidKeySpecException;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
+import java.math.BigInteger;
 import java.util.Base64;
+import java.util.Map;
 import org.bouncycastle.jce.ECNamedCurveTable;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.jce.spec.ECNamedCurveParameterSpec;
@@ -56,6 +58,41 @@ public class KeyUtil {
             return keyFactory.generatePublic(publicKeySpec);
         } catch (NoSuchAlgorithmException | InvalidKeySpecException e) {
             throw new RuntimeException("Failed to generate PublicKey object", e);
+        }
+    }
+
+    public static PublicKey  getPublicKeyObject(Map<String, Object> jwk) {
+        try {
+            validateEcP256Jwk(jwk);
+
+            byte[] xBytes = Base64.getUrlDecoder().decode((String) jwk.get("x"));
+            byte[] yBytes = Base64.getUrlDecoder().decode((String) jwk.get("y"));
+
+            ECNamedCurveParameterSpec ecParams = ECNamedCurveTable.getParameterSpec("Secp256r1");
+            ECPoint point = ecParams.getCurve().createPoint(
+                    new BigInteger(1, xBytes),
+                    new BigInteger(1, yBytes)
+            );
+            ECPublicKeySpec publicKeySpec = new ECPublicKeySpec(point, ecParams);
+            KeyFactory keyFactory = KeyFactory.getInstance("EC", "BC");
+            return keyFactory.generatePublic(publicKeySpec);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to generate PublicKey object from JWK", e);
+        }
+    }
+
+    private static void validateEcP256Jwk(Map<String, Object> jwk) {
+        if (jwk == null) {
+            throw new IllegalArgumentException("JWK must not be null");
+        }
+        if (!"EC".equals(jwk.get("kty"))) {
+            throw new IllegalArgumentException("Only EC JWK is supported");
+        }
+        if (!"P-256".equals(jwk.get("crv"))) {
+            throw new IllegalArgumentException("Only P-256 JWK is supported");
+        }
+        if (!(jwk.get("x") instanceof String) || !(jwk.get("y") instanceof String)) {
+            throw new IllegalArgumentException("EC JWK must contain x and y coordinates");
         }
     }
 

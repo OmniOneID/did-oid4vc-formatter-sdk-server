@@ -27,6 +27,7 @@ import org.omnione.did.oid4vc.formatter.exception.FormatterException;
 import org.omnione.did.oid4vc.formatter.oid4vci.generator.VcGenerator;
 import org.omnione.did.oid4vc.formatter.oid4vci.generator.VcFormat;
 import org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.IssuerKeyInfo;
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.CredentialStatusInfo;
 import org.omnione.did.sdjwt.core.oid4vci.CompactSigner;
 import org.omnione.did.sdjwt.core.oid4vci.OID4VCIssuer;
 
@@ -34,6 +35,18 @@ import org.omnione.did.sdjwt.core.oid4vci.OID4VCIssuer;
 public class SdJwtGenerator implements VcGenerator {
     @Override
     public String generate(Map<String, Object> claims, IssuerKeyInfo keyInfo) throws FormatterException {
+        return generateInternal(claims, keyInfo, null);
+    }
+
+    @Override
+    public String generate(Map<String, Object> claims, IssuerKeyInfo keyInfo,
+                           CredentialStatusInfo status) throws FormatterException {
+        return generateInternal(claims, keyInfo, Map.of("status", status.asStatusClaim()));
+    }
+
+    private String generateInternal(Map<String, Object> claims, IssuerKeyInfo keyInfo,
+                                    Map<String, Object> issuerSignedClaims)
+            throws FormatterException {
         System.out.println("SdJwtGenerator generate");
         try {
             String privateKey = keyInfo.getPrivateKey();
@@ -65,14 +78,20 @@ public class SdJwtGenerator implements VcGenerator {
 
             if (proofJwk != null) {
                 System.out.println("Converting JWK from proof to self-signed x5c for holder binding");
-                return issuer.issueCredential(credentialSchemaUrl, claims, proofJwk);
+                return issuerSignedClaims == null
+                        ? issuer.issueCredential(credentialSchemaUrl, claims, proofJwk)
+                        : issuer.issueCredentialWithIssuerSignedClaims(
+                                credentialSchemaUrl, claims, issuerSignedClaims, proofJwk);
             } else {
                 List<String> holderX5cChain = keyInfo.getHolderX5c();
                 if (holderX5cChain == null || holderX5cChain.isEmpty()) {
                     holderX5cChain = getHolderX5cHeader();
                 }
                 System.out.println("Using default holder.crt for holder binding (cnf)");
-                return issuer.issueCredential(credentialSchemaUrl, claims, holderX5cChain);
+                return issuerSignedClaims == null
+                        ? issuer.issueCredential(credentialSchemaUrl, claims, holderX5cChain)
+                        : issuer.issueCredentialWithIssuerSignedClaims(
+                                credentialSchemaUrl, claims, issuerSignedClaims, holderX5cChain);
             }
         } catch (Exception e) {
             throw new FormatterException(FormatterErrorCode.ERR_CODE_VC_GENERATE_FAILED, "Failed to generate SD-JWT credential", e);

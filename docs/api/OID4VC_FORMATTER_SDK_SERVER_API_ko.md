@@ -20,12 +20,14 @@ OID4VC Formatter SDK Server API
 
 - 주제: OID4VC Formatter SDK Server API
 - 작성: 오픈소스개발팀
-- 일자: 2026-02-13
+- 일자: 2026-10-27
 - 버전: v1.0.0
 
 | 버전     | 일자         | 변경 내용                 |
 |--------|------------| ------------------------ |
 | v1.0.0 | 2026-02-13 | 초안 작성                |
+| v1.0.0 | 2026-06-19 | SDK v3.0.0의 DID 기반 mDoc Generator 추가 |
+| v1.0.0 | 2026-10-27 | DID 기반(kid) mso_mdoc 검증 및 암호화 응답용 DeviceAuth 바인딩 추가 |
 
 <div style="page-break-after: always;"></div>
 
@@ -37,6 +39,7 @@ OID4VC Formatter SDK Server API
   - [1.3. SdJwtGenerator](#13-sdjwtgenerator)
   - [1.4. SdJwtGeneratorWithDID](#14-sdjwtgeneratorwithdid)
   - [1.5. MDocGenerator](#15-mdocgenerator)
+  - [1.6. MDocGeneratorWithDID](#16-mdocgeneratorwithdid)
 - [2. VPTokenVerifier API](#2-vptokenverifier-api)
   - [2.1. VPTokenVerifier 인터페이스](#21-vptokenverifier-인터페이스)
   - [2.2. verifyVerifiablePresentation](#22-verifyverifiablepresentation)
@@ -198,12 +201,12 @@ public class SdJwtGeneratorWithDID implements VcGenerator
 
 ### 설명
 
-mDoc SDK의 `OID4VCIssuer`에 위임하여 mso_mdoc 포맷의 Verifiable Credential을 생성한다. `@VcFormat("mso-mdoc")`으로 등록된다.
+mDoc SDK의 `OID4VCIssuer`에 위임하여 mso_mdoc 포맷의 Verifiable Credential을 생성한다. `@VcFormat("mso_mdoc")`으로 등록된다.
 
 ### 선언
 
 ```java
-@VcFormat("mso-mdoc")
+@VcFormat("mso_mdoc")
 public class MDocGenerator implements VcGenerator
 ```
 
@@ -219,13 +222,41 @@ public class MDocGenerator implements VcGenerator
 | ---------------- | ------------- | ---------------------------------------------------- | ------- |
 | compactSigner    | CompactSigner | 월렛/HSM 기반 서명 인터페이스                        | O       |
 | privateKey       | String        | 발급자의 Base64 인코딩된 PKCS8 개인키                | O       |
-| issuerKid        | String        | 발급자 키 식별자 (DID URL)                           | O       |
-| x5cList          | List\<String\>| 발급자 X.509 인증서 체인 (Base64)                    | O       |
-| holderX5c        | String        | 보유자 X.509 인증서 (Base64)                         | O       |
+| publicKey        | String        | Base64 인코딩된 압축 Holder Public Key               | M       |
+| issuerKid        | String        | 발급자 키 식별자 (DID URL)                           | M       |
+| x5cList          | List\<String\>| 발급자 X.509 인증서 체인 (Base64)                    | M       |
 | proofJwk         | Map           | 보유자 증명의 JWK                                    | O       |
-| issuerKeyAlgorithm | String      | 키 알고리즘 (예: "Secp256r1")                        | O       |
+| issuerKeyAlgorithm | String      | 키 알고리즘 (예: "Secp256r1")                        | CompactSigner 사용 시 M |
+| credentialSchemaUrl | String     | `org.iso.18013.5.1.mDL`, `urn.eu.europa.ec.eudi.pid.1` 등의 mDoc Credential Type | M |
 
 **반환값:** `String` - DeviceResponse로 래핑된 Base64URL 인코딩 IssuerSigned CBOR
+
+`compactSigner` 또는 `privateKey` 중 하나는 반드시 제공해야 한다.
+
+## 1.6. MDocGeneratorWithDID
+
+### 설명
+
+COSE `kid` IssuerAuth Header를 사용하는 DID 기반 mDoc을 생성한다. `@VcFormat("mso_mdoc-did")`으로 등록되며 설정된 `CompactSigner`에 서명을 위임한다.
+
+```java
+@VcFormat("mso_mdoc-did")
+public class MDocGeneratorWithDID implements VcGenerator
+```
+
+**IssuerKeyInfo 사용 필드:**
+
+| 필드 | 타입 | 설명 | **M/O** |
+|------|------|------|---------|
+| compactSigner | CompactSigner | IssuerAuth에 사용하는 Wallet/HSM Signer | M |
+| publicKey | String | Holder DeviceKeyInfo 및 DID 서명 정규화에 사용하는 Base64 압축 Public Key | M |
+| issuerKid | String | Fragment를 포함한 Issuer DID Verification Method | M |
+| issuerKeyAlgorithm | String | Issuer Signing Key 알고리즘 | M |
+| credentialSchemaUrl | String | 지원되는 mDoc Credential Type | M |
+
+**반환값:** `String` - DID 기반 mDoc Credential
+
+**예외:** 생성 실패 시 `SSDKOVF01000`의 `FormatterException`이 발생한다.
 
 <div style="page-break-after: always;"></div>
 
@@ -325,7 +356,7 @@ IdentifierResult extractIssuerIdentifier(String credential) throws FormatterExce
 | ---------- | ------ | ----------------- | ------- |
 | credential | String | 자격증명 문자열   | M       |
 
-**반환값:** `IdentifierResult` - 타입(SD_JWT_KID, SD_JWT_X5C, LD_VC_DID, MSO_MDOC_X5C)과 값을 포함, 없으면 `null`
+**반환값:** `IdentifierResult` - 타입(SD_JWT_KID, SD_JWT_X5C, LD_VC_DID, MSO_MDOC_X5C, MSO_MDOC_KID)과 값을 포함, 없으면 `null`
 
 ## 2.6. extractHolderIdentifier
 
@@ -456,14 +487,14 @@ ISO 18013-5 mso_mdoc (mdoc/mDL) 자격증명을 검증한다. did-mso-mdoc-sdk-s
 **포맷 감지:** Base64를 디코딩하여 CBOR DeviceResponse 구조(tag 24, "documents" 또는 "version" 키)를 확인한다.
 
 **주요 기능:**
-- x5chain SHA-256 thumbprint를 통한 발급자 식별자 추출
+- x5chain SHA-256 thumbprint를 통한 발급자 식별자 추출. DID 기반 mso_mdoc은 Issuer kid(COSE 헤더 label 4)로 추출하며, kid가 있으면 우선하고 타입은 `MSO_MDOC_KID`
 - deviceKey COSE_Key SHA-256 thumbprint를 통한 보유자 식별자 추출
-- DeviceAuth 프레젠테이션 바인딩 검증 (`responseUri` 파라미터 필요)
+- DeviceAuth 프레젠테이션 바인딩 검증 (`responseUri` 파라미터 필요). DID 기반 mso_mdoc은 x5chain이 없으므로 DeviceAuth만 검증
 - `validateSignatureWithX5c()`를 통한 X.509 인증서 체인 서명 검증
+- kid로 조회한 Issuer 공개키를 사용하는 `validateSignature()`로 DID 기반 서명 검증 (IssuerAuth 서명과 IssuerSignedItem digest). `holderPublicKey`는 사용하지 않음
 
 **제한사항:**
 - `verifyVerifiablePresentation()`은 지원되지 않음 (x5c 기반 검증 필요)
-- kid 기반 키를 사용하는 `validateSignature()`는 지원되지 않음
 - `extractBoundClientId()`와 `extractBoundNonce()`는 항상 null을 반환
 
 **추가 메서드:**
@@ -480,6 +511,20 @@ public boolean validatePresentationBinding(String credential, String expectedCli
 | responseUri  | String | SessionTranscript를 위한 검증자의 response URI | M       |
 
 이 4-파라미터 오버로드는 OID4VP SessionTranscript에 responseUri가 포함되기 때문에 mDoc에 필요하다.
+
+```java
+public boolean validatePresentationBinding(String credential, String expectedClientId, String expectedNonce, String responseUri, byte[] jwkThumbprint)
+```
+
+| 파라미터     | 타입   | 설명                                          | **M/O** |
+| ------------ | ------ | --------------------------------------------- | ------- |
+| credential   | String | Base64URL 인코딩된 mDoc DeviceResponse         | M       |
+| expectedClientId | String | 기대 검증자 클라이언트 ID                 | M       |
+| expectedNonce | String | 기대 nonce                                    | M       |
+| responseUri  | String | SessionTranscript를 위한 검증자의 response URI | M       |
+| jwkThumbprint | byte[] | 검증자 응답 암호화 공개키의 SHA-256 JWK Thumbprint (RFC 7638) | O |
+
+Authorization Response가 암호화된 경우(예: `direct_post.jwt`) 이 오버로드를 사용한다. Wallet이 thumbprint를 OpenID4VPHandoverInfo에 넣으므로 값이 없거나 다르면 DeviceAuth 검증이 실패한다. 평문 응답이면 `null`을 전달하며, 4-파라미터 오버로드와 같다.
 
 <div style="page-break-after: always;"></div>
 
@@ -543,6 +588,7 @@ public class IdentifierResult {
         SD_JWT_X5C,
         LD_VC_DID,
         MSO_MDOC_X5C,
+        MSO_MDOC_KID,
     }
 
     private final Type type;
@@ -554,7 +600,7 @@ public class IdentifierResult {
 
 | 이름  | 타입                  | 설명                                          |
 | ----- | --------------------- | --------------------------------------------- |
-| type  | IdentifierResult.Type | 식별자 타입 (SD_JWT_KID, SD_JWT_X5C, LD_VC_DID, MSO_MDOC_X5C) |
+| type  | IdentifierResult.Type | 식별자 타입 (SD_JWT_KID, SD_JWT_X5C, LD_VC_DID, MSO_MDOC_X5C, MSO_MDOC_KID) |
 | value | String                | 실제 식별자 값                                |
 
 <div style="page-break-after: always;"></div>
@@ -592,6 +638,18 @@ public static PublicKey getPublicKeyObject(byte[] publicKeyBytes)
 | 파라미터       | 타입   | 설명                    | **M/O** |
 | -------------- | ------ | ----------------------- | ------- |
 | publicKeyBytes | byte[] | X509 인코딩된 공개키    | M       |
+
+JWK 오버로드는 EC proof JWK에서 P-256 공개키를 직접 생성한다. Map에는
+`kty=EC`, `crv=P-256`, Base64url 인코딩된 `x`, `y` 좌표가 필요하며,
+지원하지 않는 Curve 또는 불완전한 JWK는 거부된다.
+
+```java
+public static PublicKey getPublicKeyObject(Map<String, Object> jwk)
+```
+
+| 파라미터 | 타입                | 설명                         | **M/O** |
+| -------- | ------------------- | ---------------------------- | ------- |
+| jwk      | Map<String, Object> | Holder proof JWK (EC, P-256) | M       |
 
 #### unCompressPublicKey
 

@@ -20,12 +20,14 @@ OID4VC Formatter SDK Server API
 
 - Subject: OID4VC Formatter SDK Server API
 - Author: OpenSource Development Team
-- Date: 2026-02-13
+- Date: 2026-10-27
 - Version: v1.0.0
 
 | Version | Date       | History                 |
 |---------|------------| ----------------------- |
 | v1.0.0  | 2026-02-13 | Initial version         |
+| v1.0.0  | 2026-06-19 | Added DID-based mDoc generator introduced in SDK v3.0.0 |
+| v1.0.0  | 2026-10-27 | Added DID-native (kid-based) mso_mdoc verification and DeviceAuth binding for encrypted responses |
 
 <div style="page-break-after: always;"></div>
 
@@ -37,6 +39,7 @@ OID4VC Formatter SDK Server API
   - [1.3. SdJwtGenerator](#13-sdjwtgenerator)
   - [1.4. SdJwtGeneratorWithDID](#14-sdjwtgeneratorwithdid)
   - [1.5. MDocGenerator](#15-mdocgenerator)
+  - [1.6. MDocGeneratorWithDID](#16-mdocgeneratorwithdid)
 - [2. VPTokenVerifier API](#2-vptokenverifier-api)
   - [2.1. VPTokenVerifier Interface](#21-vptokenverifier-interface)
   - [2.2. verifyVerifiablePresentation](#22-verifyverifiablepresentation)
@@ -202,12 +205,12 @@ Generates an SD-JWT credential with X.509 certificate chain in the `x5c` header.
 
 ### Description
 
-Generates mso_mdoc format Verifiable Credentials by delegating to the mDoc SDK's `OID4VCIssuer`. Registered with `@VcFormat("mso-mdoc")`.
+Generates mso_mdoc format Verifiable Credentials by delegating to the mDoc SDK's `OID4VCIssuer`. Registered with `@VcFormat("mso_mdoc")`.
 
 ### Declaration
 
 ```java
-@VcFormat("mso-mdoc")
+@VcFormat("mso_mdoc")
 public class MDocGenerator implements VcGenerator
 ```
 
@@ -223,13 +226,41 @@ Generates an mDoc credential using claims and key information from `IssuerKeyInf
 | ---------------- | ------------- | ---------------------------------------------------- | ------- |
 | compactSigner    | CompactSigner | Wallet/HSM-based signing interface                   | O       |
 | privateKey       | String        | Base64-encoded PKCS8 private key of the issuer       | O       |
-| issuerKid        | String        | Issuer key identifier (DID URL)                      | O       |
-| x5cList          | List\<String\>| Issuer X.509 certificate chain (Base64)              | O       |
-| holderX5c        | String        | Holder X.509 certificate (Base64)                    | O       |
+| publicKey        | String        | Base64-encoded compressed holder public key          | M       |
+| issuerKid        | String        | Issuer key identifier (DID URL)                      | M       |
+| x5cList          | List\<String\>| Issuer X.509 certificate chain (Base64)              | M       |
 | proofJwk         | Map           | Holder's JWK from proof                              | O       |
-| issuerKeyAlgorithm | String      | Key algorithm (e.g., "Secp256r1")                    | O       |
+| issuerKeyAlgorithm | String      | Key algorithm (e.g., "Secp256r1")                    | M for CompactSigner |
+| credentialSchemaUrl | String     | mDoc credential type, such as `org.iso.18013.5.1.mDL` or `urn.eu.europa.ec.eudi.pid.1` | M |
 
 **Returns:** `String` - Base64URL-encoded IssuerSigned CBOR wrapped in DeviceResponse
+
+At least one of `compactSigner` and `privateKey` must be supplied.
+
+## 1.6. MDocGeneratorWithDID
+
+### Description
+
+Generates DID-based mDoc credentials with a COSE `kid` IssuerAuth header. It is registered as `@VcFormat("mso_mdoc-did")` and delegates signing to the configured `CompactSigner`.
+
+```java
+@VcFormat("mso_mdoc-did")
+public class MDocGeneratorWithDID implements VcGenerator
+```
+
+**IssuerKeyInfo Fields Used:**
+
+| Field | Type | Description | **M/O** |
+|-------|------|-------------|---------|
+| compactSigner | CompactSigner | Wallet/HSM signer used for IssuerAuth | M |
+| publicKey | String | Base64-encoded compressed public key used for holder DeviceKeyInfo and DID signature normalization | M |
+| issuerKid | String | Issuer DID verification method, including fragment | M |
+| issuerKeyAlgorithm | String | Issuer signing-key algorithm | M |
+| credentialSchemaUrl | String | Supported mDoc credential type | M |
+
+**Returns:** `String` - DID-based mDoc credential
+
+**Throws:** `FormatterException` with `SSDKOVF01000` when generation fails.
 
 <div style="page-break-after: always;"></div>
 
@@ -361,7 +392,7 @@ IdentifierResult extractIssuerIdentifier(String credential) throws FormatterExce
 
 | Type             | Description                                                |
 | ---------------- | ---------------------------------------------------------- |
-| IdentifierResult | Contains type (SD_JWT_KID, SD_JWT_X5C, LD_VC_DID, MSO_MDOC_X5C) and value, or `null` if not present |
+| IdentifierResult | Contains type (SD_JWT_KID, SD_JWT_X5C, LD_VC_DID, MSO_MDOC_X5C, MSO_MDOC_KID) and value, or `null` if not present |
 
 ## 2.6. extractHolderIdentifier
 
@@ -546,14 +577,14 @@ Verifies ISO 18013-5 mso_mdoc (mdoc/mDL) credentials. Delegates core verificatio
 **Format Detection:** Decodes Base64 and checks for CBOR DeviceResponse structure (tag 24, "documents", or "version" keys).
 
 **Key Features:**
-- Issuer identifier extraction via x5chain SHA-256 thumbprint
+- Issuer identifier extraction via x5chain SHA-256 thumbprint, or the issuer kid (COSE header label 4) for DID-native mso_mdoc. When a kid is present it takes precedence and the type is `MSO_MDOC_KID`
 - Holder identifier extraction via deviceKey COSE_Key SHA-256 thumbprint
-- DeviceAuth presentation binding validation (requires `responseUri` parameter)
+- DeviceAuth presentation binding validation (requires `responseUri` parameter). For DID-native mso_mdoc only DeviceAuth is checked, since there is no x5chain
 - X.509 certificate chain signature validation via `validateSignatureWithX5c()`
+- DID-native signature validation via `validateSignature()` with the issuer public key resolved from the kid (IssuerAuth signature and IssuerSignedItem digests). `holderPublicKey` is not used
 
 **Limitations:**
 - `verifyVerifiablePresentation()` is not supported (requires x5c-based verification)
-- `validateSignature()` with kid-based keys is not supported
 - `extractBoundClientId()` and `extractBoundNonce()` always return null
 
 **Additional Method:**
@@ -570,6 +601,20 @@ public boolean validatePresentationBinding(String credential, String expectedCli
 | responseUri  | String | Verifier's response URI for SessionTranscript  | M       |
 
 This 4-parameter overload is required for mDoc because the OID4VP SessionTranscript includes the responseUri.
+
+```java
+public boolean validatePresentationBinding(String credential, String expectedClientId, String expectedNonce, String responseUri, byte[] jwkThumbprint)
+```
+
+| Parameter    | Type   | Description                                   | **M/O** |
+| ------------ | ------ | --------------------------------------------- | ------- |
+| credential   | String | Base64URL-encoded mDoc DeviceResponse          | M       |
+| expectedClientId | String | Expected verifier client ID              | M       |
+| expectedNonce | String | Expected nonce                                | M       |
+| responseUri  | String | Verifier's response URI for SessionTranscript  | M       |
+| jwkThumbprint | byte[] | SHA-256 JWK Thumbprint (RFC 7638) of the Verifier's response encryption public key | O |
+
+Use this overload when the Authorization Response is encrypted (e.g. `direct_post.jwt`). The wallet puts the thumbprint into OpenID4VPHandoverInfo, so DeviceAuth fails if it is missing or different. Pass `null` for a plaintext response; the 4-parameter overload does the same.
 
 <div style="page-break-after: always;"></div>
 
@@ -633,6 +678,7 @@ public class IdentifierResult {
         SD_JWT_X5C,
         LD_VC_DID,
         MSO_MDOC_X5C,
+        MSO_MDOC_KID,
     }
 
     private final Type type;
@@ -644,7 +690,7 @@ public class IdentifierResult {
 
 | Name  | Type                  | Description                                         |
 | ----- | --------------------- | --------------------------------------------------- |
-| type  | IdentifierResult.Type | Identifier type (SD_JWT_KID, SD_JWT_X5C, LD_VC_DID, MSO_MDOC_X5C) |
+| type  | IdentifierResult.Type | Identifier type (SD_JWT_KID, SD_JWT_X5C, LD_VC_DID, MSO_MDOC_X5C, MSO_MDOC_KID) |
 | value | String                | The actual identifier value                         |
 
 <div style="page-break-after: always;"></div>
@@ -682,6 +728,18 @@ public static PublicKey getPublicKeyObject(byte[] publicKeyBytes)
 | Parameter      | Type   | Description                  | **M/O** |
 | -------------- | ------ | ---------------------------- | ------- |
 | publicKeyBytes | byte[] | X509-encoded public key      | M       |
+
+The JWK overload creates a P-256 public key directly from an EC proof JWK. The
+map must contain `kty=EC`, `crv=P-256`, and Base64url-encoded `x` and `y`
+coordinates. Unsupported curves and incomplete JWKs are rejected.
+
+```java
+public static PublicKey getPublicKeyObject(Map<String, Object> jwk)
+```
+
+| Parameter | Type                | Description                    | **M/O** |
+| --------- | ------------------- | ------------------------------ | ------- |
+| jwk       | Map<String, Object> | Holder proof JWK (EC, P-256)   | M       |
 
 #### unCompressPublicKey
 

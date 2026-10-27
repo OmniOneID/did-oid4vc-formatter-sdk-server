@@ -19,7 +19,15 @@ package org.omnione.did.oid4vc.formatter.oid4vci.generator;
 import java.util.Map;
 import org.omnione.did.oid4vc.formatter.exception.FormatterException;
 import org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.IssuerKeyInfo;
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.CredentialStatusInfo;
 
 public interface VcGenerator {
     String generate(Map<String, Object> claims, IssuerKeyInfo keyInfo) throws FormatterException;
+
+    default String generate(Map<String, Object> claims, IssuerKeyInfo keyInfo,
+                            CredentialStatusInfo status) throws FormatterException {
+        throw new FormatterException(
+                org.omnione.did.oid4vc.formatter.exception.FormatterErrorCode.ERR_CODE_VC_GENERATE_FAILED,
+                "Credential status is not supported by this format", null);
+    }
 }

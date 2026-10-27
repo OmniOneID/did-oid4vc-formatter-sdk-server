@@ -28,7 +28,17 @@ dependencies {
     compileOnly 'org.projectlombok:lombok:1.18.30'
     annotationProcessor 'org.projectlombok:lombok:1.18.30'
 
-    api fileTree(dir: 'libs', include: ['*.jar'])
+    if (findProject(':did-mso-mdoc-sdk-server') != null
+            && findProject(':did-sd-jwt-vc-sdk-server') != null) {
+        api project(':did-mso-mdoc-sdk-server')
+        api project(':did-sd-jwt-vc-sdk-server')
+        api fileTree(dir: 'libs', include: ['*.jar'], exclude: [
+                'did-mso-mdoc-sdk-server-*.jar',
+                'did-sd-jwt-vc-sdk-server-*.jar'
+        ])
+    } else {
+        api fileTree(dir: 'libs', include: ['*.jar'])
+    }
 }
 
 // Bundle the omnione SDK modules under libs/ into this jar so downstream

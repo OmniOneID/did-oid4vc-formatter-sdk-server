@@ -24,6 +24,7 @@ import org.omnione.did.oid4vc.formatter.exception.FormatterException;
 import org.omnione.did.oid4vc.formatter.oid4vci.generator.VcFormat;
 import org.omnione.did.oid4vc.formatter.oid4vci.generator.VcGenerator;
 import org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.IssuerKeyInfo;
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.CredentialStatusInfo;
 import org.omnione.did.oid4vc.formatter.util.KeyUtil;
 import org.omnione.did.mdoc.core.oid4vci.OID4VCIssuer;
 import org.slf4j.Logger;
@@ -32,12 +33,23 @@ import org.slf4j.LoggerFactory;
 import java.security.*;
 import java.util.*;
 
-@VcFormat("mso-mdoc")
+@VcFormat("mso_mdoc")
 public class MDocGenerator implements VcGenerator {
     private static final Logger log = LoggerFactory.getLogger(MDocGenerator.class);
 
     @Override
     public String generate(Map<String, Object> claims, IssuerKeyInfo keyInfo) throws FormatterException {
+        return generateInternal(claims, keyInfo, Map.of());
+    }
+
+    @Override
+    public String generate(Map<String, Object> claims, IssuerKeyInfo keyInfo,
+                           CredentialStatusInfo status) throws FormatterException {
+        return generateInternal(claims, keyInfo, Map.of("status", status.asStatusClaim()));
+    }
+
+    private String generateInternal(Map<String, Object> claims, IssuerKeyInfo keyInfo,
+                                    Map<String, Object> msoExtensions) throws FormatterException {
         try {
             String publicKey = keyInfo.getPublicKey();
             PublicKey publicKeyObject = KeyUtil.getPublicKeyObject(KeyUtil.unCompressPublicKey(Base64.decode(publicKey)));
@@ -58,9 +70,9 @@ public class MDocGenerator implements VcGenerator {
                 OID4VCIssuer issuer = new OID4VCIssuer(mdocSigner, issuerKid, issuerKeyAlgorithm, "https://opendid-issuer.dev", x5cChainList);
 
                 if (proofJwk != null) {
-                    return issuer.issueCredential(credentialSchemaUrl, claims, proofJwk);
+                    return issuer.issueCredential(credentialSchemaUrl, claims, proofJwk, msoExtensions);
                 } else {
-                    return issuer.issueCredential(credentialSchemaUrl, claims, publicKeyObject);
+                    return issuer.issueCredential(credentialSchemaUrl, claims, publicKeyObject, msoExtensions);
                 }
             }
             else if (keyInfo.getPrivateKey() != null) {
@@ -69,9 +81,9 @@ public class MDocGenerator implements VcGenerator {
 
                 OID4VCIssuer issuer = new OID4VCIssuer(issuerPrivateKey, issuerKid, x5cChainList);
                 if (proofJwk != null) {
-                    return issuer.issueCredential(credentialSchemaUrl, claims, proofJwk);
+                    return issuer.issueCredential(credentialSchemaUrl, claims, proofJwk, true, msoExtensions);
                 } else {
-                    return issuer.issueCredential(credentialSchemaUrl, claims, publicKeyObject);
+                    return issuer.issueCredential(credentialSchemaUrl, claims, publicKeyObject, true, msoExtensions);
                 }
             } else {
                 throw new FormatterException(FormatterErrorCode.ERR_CODE_VC_GENERATE_FAILED, "No signer (CompactSigner or PrivateKey) provided", null);

@@ -81,6 +81,12 @@ public class MDocVPVerifier implements VPTokenVerifier {
           "Credential cannot be null or empty");
     }
 
+    // DID-native mso_mdoc: kid in IssuerAuth unprotected header (COSE label 4) takes precedence.
+    String didKid = MDocParser.extractIssuerKid(credential);
+    if (didKid != null && !didKid.isBlank()) {
+      return new IdentifierResult(IdentifierResult.Type.MSO_MDOC_KID, didKid);
+    }
+
     try {
       List<byte[]> x5chain = MDocParser.extractX5Chain(credential);
 
@@ -144,15 +150,40 @@ public class MDocVPVerifier implements VPTokenVerifier {
 
   public boolean validatePresentationBinding(String credential, String expectedClientId,
       String expectedNonce, String responseUri) {
+    return validatePresentationBinding(credential, expectedClientId, expectedNonce, responseUri, null);
+  }
+
+  /**
+   * Validates DeviceAuth against the OID4VP session transcript.
+   *
+   * @param jwkThumbprint SHA-256 JWK Thumbprint (RFC 7638) of the Verifier's public response
+   *                      encryption key when the Authorization Response is encrypted
+   *                      (e.g. {@code direct_post.jwt}); {@code null} for a plaintext response.
+   *                      The wallet folds this value into OpenID4VPHandoverInfo, so a mismatch
+   *                      here fails DeviceAuth even though the credential is untampered.
+   */
+  public boolean validatePresentationBinding(String credential, String expectedClientId,
+      String expectedNonce, String responseUri, byte[] jwkThumbprint) {
     if (responseUri == null) {
       log.warn("responseUri is null - cannot construct OID4VP SessionTranscript for DeviceAuth verification");
       return true;
     }
 
     try {
+      String didKid = MDocParser.extractIssuerKid(credential);
+      if (didKid != null && !didKid.isBlank()) {
+        // DID-native (kid-based) mso_mdoc carries no x5chain; the IssuerAuth is verified separately
+        // via the DID-resolved issuer key (see validateSignature). Here verify ONLY DeviceAuth,
+        // which uses the pure deviceKey from the MSO (never X.509).
+        new MDocVerifier()
+            .requireDeviceAuth(true)
+            .verifyDeviceAuthOnly(credential, expectedClientId, expectedNonce, responseUri,
+                jwkThumbprint);
+        return true;
+      }
       new MDocVerifier()
           .requireDeviceAuth(true)
-          .verify(credential, expectedClientId, expectedNonce, responseUri);
+          .verify(credential, expectedClientId, expectedNonce, responseUri, jwkThumbprint);
       return true;
     } catch (MdocException e) {
       log.error("mdoc DeviceAuth verification failed: {}", e.getMessage());
@@ -163,8 +194,18 @@ public class MDocVPVerifier implements VPTokenVerifier {
   @Override
   public boolean validateSignature(String credential, String issuerPublicKey,
       String holderPublicKey) throws FormatterException {
-    throw new FormatterException(FormatterErrorCode.ERR_CODE_VP_VERIFICATION_FAILED,
-        "kid-based signature validation is not supported for mso_mdoc. Use validateSignatureWithX5c().");
+    if (issuerPublicKey == null || issuerPublicKey.isBlank()) {
+      throw new FormatterException(FormatterErrorCode.ERR_CODE_VP_VERIFICATION_FAILED,
+          "DID-resolved issuer public key required for kid-based mso_mdoc");
+    }
+    try {
+      MDocClaimsSet claims = new MDocVerifier().verifyWithIssuerPublicKey(credential, issuerPublicKey);
+      log.info("DID-native mdoc verification successful: {}", claims);
+      return true;
+    } catch (MdocException e) {
+      throw new FormatterException(FormatterErrorCode.ERR_CODE_VP_VERIFICATION_FAILED,
+          "mdoc kid-based signature validation failed: " + e.getMessage(), e);
+    }
   }
 
   @Override

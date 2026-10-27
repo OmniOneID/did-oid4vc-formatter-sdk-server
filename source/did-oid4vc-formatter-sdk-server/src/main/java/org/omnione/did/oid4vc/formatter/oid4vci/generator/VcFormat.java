@@ -29,7 +29,7 @@ import java.lang.annotation.*;
 @Component
 public @interface VcFormat {
     /**
-     * The format string (e.g., "dc+sd-jwt", "mso-mdoc").
+     * The format string (e.g., "dc+sd-jwt", "mso_mdoc").
      */
     String value();
 }
