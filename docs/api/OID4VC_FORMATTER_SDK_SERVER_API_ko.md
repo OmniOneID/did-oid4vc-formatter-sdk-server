@@ -20,14 +20,15 @@ OID4VC Formatter SDK Server API
 
 - 주제: OID4VC Formatter SDK Server API
 - 작성: 오픈소스개발팀
-- 일자: 2026-10-27
-- 버전: v1.0.0
+- 일자: 2026-11-03
+- 버전: v3.0.0
 
 | 버전     | 일자         | 변경 내용                 |
 |--------|------------| ------------------------ |
 | v1.0.0 | 2026-02-13 | 초안 작성                |
 | v1.0.0 | 2026-06-19 | SDK v3.0.0의 DID 기반 mDoc Generator 추가 |
 | v1.0.0 | 2026-10-27 | DID 기반(kid) mso_mdoc 검증 및 암호화 응답용 DeviceAuth 바인딩 추가 |
+| v3.0.0 | 2026-11-03 | 문서 버전을 SDK 버전에 맞춤 |
 
 <div style="page-break-after: always;"></div>
 

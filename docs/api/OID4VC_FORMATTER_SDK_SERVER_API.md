@@ -20,14 +20,15 @@ OID4VC Formatter SDK Server API
 
 - Subject: OID4VC Formatter SDK Server API
 - Author: OpenSource Development Team
-- Date: 2026-10-27
-- Version: v1.0.0
+- Date: 2026-11-03
+- Version: v3.0.0
 
 | Version | Date       | History                 |
 |---------|------------| ----------------------- |
 | v1.0.0  | 2026-02-13 | Initial version         |
 | v1.0.0  | 2026-06-19 | Added DID-based mDoc generator introduced in SDK v3.0.0 |
 | v1.0.0  | 2026-10-27 | Added DID-native (kid-based) mso_mdoc verification and DeviceAuth binding for encrypted responses |
+| v3.0.0 | 2026-11-03 | Aligned the document version with the SDK version |
 
 <div style="page-break-after: always;"></div>
 

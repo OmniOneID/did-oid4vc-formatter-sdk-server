@@ -1,6 +1,6 @@
 # Changelog
 
-## v3.0.0 (2026-03-19)
+## [Unreleased] (v3.0.0)
 
 ### New Features
 
@@ -17,3 +17,5 @@
 - Fine-grained verification API (presentation binding, signature, X.509 chain)
 - Cryptographic key utilities (EC key handling, public key decompression, X.509 thumbprint)
 - Structured error code system (FormatterErrorCode)
+- DID-based mDoc issuance and DID-native (`kid`) mso_mdoc verification
+- Fat jar bundles did-sd-jwt-vc-sdk-server 3.0.0, did-mso-mdoc-sdk-server 3.0.0, and opendid-vc-sdk-server 1.0.0
