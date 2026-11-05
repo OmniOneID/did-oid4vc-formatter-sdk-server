@@ -31,3 +31,21 @@
 **Lombok: MIT License**
 `org.projectlombok:lombok:1.18.30`
 (https://github.com/projectlombok/lombok/blob/master/LICENSE)
+
+<br>
+
+**DID mso_mdoc SDK: Apache License 2.0**
+`libs/did-mso-mdoc-sdk-server-3.0.0.jar`
+(Bundled into this SDK jar)
+
+<br>
+
+**DID SD-JWT VC SDK: Apache License 2.0**
+`libs/did-sd-jwt-vc-sdk-server-3.0.0.jar`
+(Bundled into this SDK jar)
+
+<br>
+
+**OpenDID VC SDK: Apache License 2.0**
+`libs/opendid-vc-sdk-server-1.0.0.jar`
+(Bundled into this SDK jar)
